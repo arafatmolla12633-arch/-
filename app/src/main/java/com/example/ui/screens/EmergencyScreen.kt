@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -45,15 +46,14 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -131,11 +131,12 @@ fun EmergencyScreen(
     val groupedContacts = remember(uiState.contacts, uiState.selectedCategory, uiState.searchQuery) {
         if (uiState.selectedCategory == EmergencyCategory.ALL && uiState.searchQuery.isBlank()) {
             val order = listOf(
-                EmergencyCategory.FIRE_SERVICE,
-                EmergencyCategory.POLICE,
-                EmergencyCategory.HOSPITAL,
-                EmergencyCategory.AMBULANCE,
                 EmergencyCategory.REPRESENTATIVE,
+                EmergencyCategory.FIRE_SERVICE,
+                EmergencyCategory.DISASTER,
+                EmergencyCategory.HOSPITAL,
+                EmergencyCategory.POLICE,
+                EmergencyCategory.AMBULANCE,
                 EmergencyCategory.HELPLINE,
             )
             order.mapNotNull { cat ->
@@ -174,7 +175,7 @@ fun EmergencyScreen(
                 AmarGramSearchBar(
                     query = uiState.searchQuery,
                     onQueryChange = onQueryChange,
-                    placeholder = "ফায়ার, পুলিশ, হাসপাতাল, মেম্বার বা নম্বর খুঁজুন...",
+                    placeholder = "চেয়ারম্যান, মেম্বার, ফায়ার, দুর্যোগ বা নম্বর খুঁজুন...",
                     testTag = "emergency_search_input",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
@@ -204,11 +205,7 @@ fun EmergencyScreen(
                             selected = uiState.selectedCategory == category,
                             onClick = { onSelectCategory(category) },
                             leadingIcon = categoryIcon(category),
-                            selectedContainerColor = if (category == EmergencyCategory.ALL) {
-                                extraColors.emergency
-                            } else {
-                                accent
-                            },
+                            selectedContainerColor = if (category == EmergencyCategory.ALL) extraColors.emergency else accent,
                             selectedContentColor = Color.White,
                             countBadge = uiState.categoryCounts[category] ?: 0,
                             modifier = Modifier.testTag("emergency_cat_${category.name.lowercase()}"),
@@ -237,7 +234,7 @@ fun EmergencyScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "জাতীয় হেল্পলাইন নম্বরগুলো (৯৯৯, ১০২, ১৬২৬৩, ১০৯, ৩৩৩) সরকারি। স্থানীয় নমুনা নম্বর পেন্সিল আইকনে ট্যাপ করে আপনার গ্রামের আসল নম্বরে আপডেট করুন।",
+                            text = "৭নং ঢলুয়া ইউনিয়নের সকল জনপ্রতিনিধি ও সরকারি হটলাইন যুক্ত আছে। যেকোনো নম্বর পেন্সিল আইকনে ট্যাপ করে বদলাতে অথবা + নতুন নম্বর যোগ করতে পারবেন।",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -251,7 +248,7 @@ fun EmergencyScreen(
                         icon = Icons.Outlined.PhoneInTalk,
                         title = if (uiState.showFavoritesOnly) "এখনও কোনো নম্বর সেভ করা হয়নি" else "কোনো যোগাযোগ পাওয়া যায়নি",
                         subtitle = if (uiState.showFavoritesOnly) {
-                            "প্রয়োজনীয় নম্বরের তারকা (★) আইকনে ট্যাপ করে দ্রুত খুঁজে পাওয়ার জন্য সেভ করুন।"
+                            "প্রয়োজনীয় নম্বরের তারকা (★) আইকনে ট্যাপ করে সেভ করুন।"
                         } else {
                             "অন্য শব্দ দিয়ে খুঁজুন অথবা নিচের বাটন থেকে নতুন নম্বর যোগ করুন।"
                         },
@@ -347,24 +344,17 @@ fun EmergencyScreen(
                         pendingDeleteContact = null
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = extraColors.emergency),
-                ) {
-                    Text("মুছে ফেলুন")
-                }
+                ) { Text("মুছে ফেলুন") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteContact = null }) {
-                    Text("বাতিল")
-                }
+                TextButton(onClick = { pendingDeleteContact = null }) { Text("বাতিল") }
             },
         )
     }
 }
 
 @Composable
-private fun EmergencyHeroBanner(
-    onCall999: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun EmergencyHeroBanner(onCall999: () -> Unit, modifier: Modifier = Modifier) {
     val extraColors = LocalAmarGramColors.current
     Box(
         modifier = modifier
@@ -382,23 +372,17 @@ private fun EmergencyHeroBanner(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xE88E1111),
-                            Color(0xB89E1B1B),
-                            Color(0x22000000),
-                        )
+                        colors = listOf(Color(0xE88E1111), Color(0xB89E1B1B), Color(0x22000000))
                     )
                 )
         )
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(18.dp),
+            modifier = Modifier.fillMaxSize().padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.fillMaxWidth(0.76f)) {
+            Column(modifier = Modifier.fillMaxWidth(0.78f)) {
                 InlineBadge(
-                    text = "২৪ ঘণ্টা জরুরি সহায়তা",
+                    text = "৭নং ঢলুয়া ইউনিয়ন • ২৪ ঘণ্টা",
                     containerColor = Color.White.copy(alpha = 0.22f),
                     contentColor = Color.White,
                     icon = Icons.Filled.Emergency,
@@ -411,7 +395,7 @@ private fun EmergencyHeroBanner(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "এক ক্লিকেই কল করুন ফায়ার সার্ভিস, পুলিশ, হাসপাতাল ও অ্যাম্বুলেন্সে",
+                    text = "জনপ্রতিনিধি, ফায়ার সার্ভিস, দুর্যোগ বার্তা, স্বাস্থ্য ও পুলিশ হটলাইন",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = 2,
@@ -420,73 +404,27 @@ private fun EmergencyHeroBanner(
             }
             Button(
                 onClick = onCall999,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = extraColors.emergency,
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = extraColors.emergency),
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 modifier = Modifier.testTag("emergency_sos_999_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Call,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "৯৯৯ জরুরি কল করুন",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text("৯৯৯ জরুরি কল করুন", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun QuickNationalHotlinesRow(
-    onCallNumber: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun QuickNationalHotlinesRow(onCallNumber: (String) -> Unit, modifier: Modifier = Modifier) {
     val extraColors = LocalAmarGramColors.current
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        QuickDialTile(
-            title = "ফায়ার",
-            number = "102",
-            icon = Icons.Outlined.LocalFireDepartment,
-            accent = extraColors.fireAccent,
-            container = extraColors.fireContainer,
-            onClick = { onCallNumber("102") },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_call_102"),
-        )
-        QuickDialTile(
-            title = "স্বাস্থ্য",
-            number = "16263",
-            icon = Icons.Outlined.LocalHospital,
-            accent = extraColors.hospitalAccent,
-            container = extraColors.hospitalContainer,
-            onClick = { onCallNumber("16263") },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_call_16263"),
-        )
-        QuickDialTile(
-            title = "নারী ও শিশু",
-            number = "109",
-            icon = Icons.Outlined.SupportAgent,
-            accent = extraColors.helplineAccent,
-            container = extraColors.helplineContainer,
-            onClick = { onCallNumber("109") },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("quick_call_109"),
-        )
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuickDialTile("ফায়ার", "16107", Icons.Outlined.LocalFireDepartment, extraColors.fireAccent, extraColors.fireContainer, { onCallNumber("16107") }, Modifier.weight(1f))
+        QuickDialTile("দুর্যোগ", "10922", Icons.Outlined.WarningAmber, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer, { onCallNumber("10922") }, Modifier.weight(1f))
+        QuickDialTile("স্বাস্থ্য", "16263", Icons.Outlined.LocalHospital, extraColors.hospitalAccent, extraColors.hospitalContainer, { onCallNumber("16263") }, Modifier.weight(1f))
+        QuickDialTile("নারী/শিশু", "109", Icons.Outlined.SupportAgent, extraColors.helplineAccent, extraColors.helplineContainer, { onCallNumber("109") }, Modifier.weight(1f))
     }
 }
 
@@ -503,45 +441,24 @@ private fun QuickDialTile(
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = container,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = number,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-                maxLines = 1,
-            )
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(number, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun CategorySectionHeader(
-    category: EmergencyCategory,
-    count: Int,
-    modifier: Modifier = Modifier,
-) {
+private fun CategorySectionHeader(category: EmergencyCategory, count: Int, modifier: Modifier = Modifier) {
     val extraColors = LocalAmarGramColors.current
     val (accent, container) = categoryColors(category, extraColors)
     Row(
@@ -549,19 +466,8 @@ private fun CategorySectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = container,
-            modifier = Modifier.size(32.dp),
-        ) {
-            Icon(
-                imageVector = categoryIcon(category),
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier
-                    .padding(6.dp)
-                    .size(20.dp),
-            )
+        Surface(shape = RoundedCornerShape(10.dp), color = container, modifier = Modifier.size(32.dp)) {
+            Icon(categoryIcon(category), contentDescription = null, tint = accent, modifier = Modifier.padding(6.dp).size(20.dp))
         }
         Text(
             text = category.labelBn,
@@ -570,11 +476,7 @@ private fun CategorySectionHeader(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = "${count}টি",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text("${count}টি", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -597,8 +499,8 @@ private fun EmergencyContactCard(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(
-            width = if (contact.phoneNumber == "999") 1.5.dp else 1.dp,
-            color = if (contact.phoneNumber == "999") {
+            width = if (contact.phoneNumber == "999" && contact.isNationalVerified) 1.5.dp else 1.dp,
+            color = if (contact.phoneNumber == "999" && contact.isNationalVerified) {
                 extraColors.emergency.copy(alpha = 0.55f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
@@ -607,78 +509,29 @@ private fun EmergencyContactCard(
         tonalElevation = 1.dp,
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = container,
-                    modifier = Modifier.size(46.dp),
-                ) {
-                    Icon(
-                        imageVector = categoryIcon(contact.category),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier
-                            .padding(11.dp)
-                            .size(24.dp),
-                    )
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = CircleShape, color = container, modifier = Modifier.size(46.dp)) {
+                    Icon(categoryIcon(contact.category), contentDescription = null, tint = accent, modifier = Modifier.padding(11.dp).size(24.dp))
                 }
-
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = contact.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Text(contact.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     if (contact.roleOrSubtitle.isNotBlank()) {
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = contact.roleOrSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Text(contact.roleOrSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (contact.isNationalVerified) {
-                            InlineBadge(
-                                text = "সরকারি সেবা",
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                icon = Icons.Outlined.Verified,
-                            )
+                            InlineBadge("সরকারি হটলাইন", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, icon = Icons.Outlined.Verified)
                         } else if (contact.isExampleLocal) {
-                            InlineBadge(
-                                text = "নমুনা নম্বর",
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            )
-                        } else if (contact.isCustom) {
-                            InlineBadge(
-                                text = "আপনার যোগ করা",
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
+                            InlineBadge("নম্বর বসান", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                        } else if (contact.noteOnly != null) {
+                            InlineBadge(contact.noteOnly, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                         }
-                        InlineBadge(
-                            text = contact.availability,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            icon = Icons.Outlined.Schedule,
-                        )
+                        InlineBadge(contact.availability, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurfaceVariant, icon = Icons.Outlined.Schedule)
                     }
                 }
-
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.testTag("fav_contact_${contact.id}"),
-                ) {
+                IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                         contentDescription = stringResource(R.string.cd_favorite_toggle),
@@ -690,37 +543,19 @@ private fun EmergencyContactCard(
 
             if (contact.location.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.LocationOn,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = contact.location,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                    Text(contact.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Text(
                         text = formatPhoneDisplay(contact.phoneNumber),
                         style = MaterialTheme.typography.titleMedium,
@@ -729,57 +564,28 @@ private fun EmergencyContactCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onCopy) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.cd_copy_number),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.cd_copy_number), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.cd_edit_contact), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
                     if (!contact.isNationalVerified) {
-                        IconButton(onClick = onEdit) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = stringResource(R.string.cd_edit_contact),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    if (contact.isCustom) {
                         IconButton(onClick = onDelete) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = stringResource(R.string.cd_delete_contact),
-                                tint = extraColors.emergency,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.cd_delete_contact), tint = extraColors.emergency, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(modifier = Modifier.width(4.dp))
                     Button(
                         onClick = onCall,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = Color.White,
-                        ),
+                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                        modifier = Modifier.testTag("call_contact_${contact.id}"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Call,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_call),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Text(stringResource(R.string.action_call), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -792,14 +598,7 @@ private fun EmergencyContactCard(
 private fun AddEditEmergencyContactSheet(
     initialContact: EmergencyContact?,
     onDismiss: () -> Unit,
-    onSave: (
-        name: String,
-        role: String,
-        phone: String,
-        category: EmergencyCategory,
-        location: String,
-        availability: String,
-    ) -> Unit,
+    onSave: (String, String, String, EmergencyCategory, String, String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(initialContact?.name.orEmpty()) }
@@ -808,130 +607,59 @@ private fun AddEditEmergencyContactSheet(
     var location by remember { mutableStateOf(initialContact?.location.orEmpty()) }
     var availability by remember { mutableStateOf(initialContact?.availability ?: "২৪ ঘণ্টা") }
     var selectedCategory by remember {
-        mutableStateOf(
-            initialContact?.category?.takeIf { it != EmergencyCategory.ALL }
-                ?: EmergencyCategory.REPRESENTATIVE
-        )
+        mutableStateOf(initialContact?.category?.takeIf { it != EmergencyCategory.ALL } ?: EmergencyCategory.REPRESENTATIVE)
     }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val editableCategories = remember { EmergencyCategory.entries.filter { it != EmergencyCategory.ALL } }
 
-    val editableCategories = remember {
-        EmergencyCategory.entries.filter { it != EmergencyCategory.ALL }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = if (initialContact == null) "নতুন জরুরি নম্বর যোগ করুন" else "জরুরি নম্বর সম্পাদনা করুন",
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Text(
-                text = "ক্যাটাগরি নির্বাচন করুন",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(editableCategories) { cat ->
-                    CategoryPillChip(
-                        label = cat.labelBn,
-                        selected = selectedCategory == cat,
-                        onClick = { selectedCategory = cat },
-                        leadingIcon = categoryIcon(cat),
-                    )
+                    CategoryPillChip(cat.labelBn, selectedCategory == cat, { selectedCategory = cat }, leadingIcon = categoryIcon(cat))
                 }
             }
-
             OutlinedTextField(
                 value = name,
-                onValueChange = {
-                    name = it
-                    errorText = null
-                },
+                onValueChange = { name = it; errorText = null },
                 label = { Text("প্রতিষ্ঠান বা ব্যক্তির নাম *") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("contact_name_input"),
+                modifier = Modifier.fillMaxWidth(),
             )
-
             OutlinedTextField(
                 value = phone,
-                onValueChange = {
-                    phone = it
-                    errorText = null
-                },
+                onValueChange = { phone = it; errorText = null },
                 label = { Text("ফোন নম্বর *") },
-                placeholder = { Text("যেমন: 01712345678") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("contact_phone_input"),
+                modifier = Modifier.fillMaxWidth(),
             )
-
             OutlinedTextField(
                 value = role,
                 onValueChange = { role = it },
                 label = { Text("পদবি বা সেবার বিবরণ") },
-                placeholder = { Text("যেমন: ওয়ার্ড ৩ মেম্বার / অ্যাম্বুলেন্স চালক") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text("এলাকা / ঠিকানা") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = availability,
-                    onValueChange = { availability = it },
-                    label = { Text("সময়") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.8f),
-                )
+                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("এলাকা / ঠিকানা") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
+                OutlinedTextField(value = availability, onValueChange = { availability = it }, label = { Text("সময়") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(0.8f))
             }
-
             AnimatedVisibility(visible = errorText != null) {
-                Text(
-                    text = errorText.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                Text(errorText.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text("বাতিল")
-                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("বাতিল") }
                 Button(
                     onClick = {
                         val digits = phone.filter { it.isDigit() || it in '০'..'৯' }
@@ -941,13 +669,9 @@ private fun AddEditEmergencyContactSheet(
                             else -> onSave(name, role, phone, selectedCategory, location, availability)
                         }
                     },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("save_emergency_contact_button"),
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text("সংরক্ষণ করুন")
-                }
+                ) { Text("সংরক্ষণ করুন") }
             }
         }
     }
@@ -955,23 +679,23 @@ private fun AddEditEmergencyContactSheet(
 
 private fun categoryIcon(category: EmergencyCategory): ImageVector = when (category) {
     EmergencyCategory.ALL -> Icons.Filled.Emergency
+    EmergencyCategory.REPRESENTATIVE -> Icons.Outlined.AccountBalance
     EmergencyCategory.FIRE_SERVICE -> Icons.Outlined.LocalFireDepartment
     EmergencyCategory.POLICE -> Icons.Outlined.LocalPolice
     EmergencyCategory.HOSPITAL -> Icons.Outlined.LocalHospital
     EmergencyCategory.AMBULANCE -> Icons.Outlined.MedicalServices
-    EmergencyCategory.REPRESENTATIVE -> Icons.Outlined.AccountBalance
+    EmergencyCategory.DISASTER -> Icons.Outlined.WarningAmber
     EmergencyCategory.HELPLINE -> Icons.Outlined.SupportAgent
 }
 
-private fun categoryColors(
-    category: EmergencyCategory,
-    extra: AmarGramExtendedColors,
-): Pair<Color, Color> = when (category) {
+@Composable
+private fun categoryColors(category: EmergencyCategory, extra: AmarGramExtendedColors): Pair<Color, Color> = when (category) {
+    EmergencyCategory.REPRESENTATIVE -> extra.repAccent to extra.repContainer
     EmergencyCategory.FIRE_SERVICE -> extra.fireAccent to extra.fireContainer
     EmergencyCategory.POLICE -> extra.policeAccent to extra.policeContainer
     EmergencyCategory.HOSPITAL -> extra.hospitalAccent to extra.hospitalContainer
     EmergencyCategory.AMBULANCE -> extra.ambulanceAccent to extra.ambulanceContainer
-    EmergencyCategory.REPRESENTATIVE -> extra.repAccent to extra.repContainer
+    EmergencyCategory.DISASTER -> extra.fireAccent to MaterialTheme.colorScheme.tertiaryContainer
     EmergencyCategory.HELPLINE -> extra.helplineAccent to extra.helplineContainer
     EmergencyCategory.ALL -> extra.emergency to extra.emergencyContainer
 }

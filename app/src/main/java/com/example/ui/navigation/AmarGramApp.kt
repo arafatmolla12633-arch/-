@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.Emergency
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Icon
@@ -54,6 +56,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.EmergencyCategory
+import com.example.ui.screens.CourierScreen
 import com.example.ui.screens.EmergencyScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MarketplaceScreen
@@ -64,6 +67,7 @@ import com.example.ui.viewmodel.AmarGramViewModel
 const val ROUTE_HOME = "home"
 const val ROUTE_EMERGENCY = "emergency"
 const val ROUTE_MARKETPLACE = "marketplace"
+const val ROUTE_COURIER = "courier"
 const val ROUTE_VILLAGE_INFO = "village_info"
 
 enum class AmarGramDestination(
@@ -73,40 +77,15 @@ enum class AmarGramDestination(
     val unselectedIcon: ImageVector,
     val testTag: String,
 ) {
-    HOME(
-        route = ROUTE_HOME,
-        labelRes = R.string.nav_home,
-        selectedIcon = Icons.Filled.Home,
-        unselectedIcon = Icons.Outlined.Home,
-        testTag = "nav_home",
-    ),
-    EMERGENCY(
-        route = ROUTE_EMERGENCY,
-        labelRes = R.string.nav_emergency,
-        selectedIcon = Icons.Filled.Emergency,
-        unselectedIcon = Icons.Outlined.Emergency,
-        testTag = "nav_emergency",
-    ),
-    MARKETPLACE(
-        route = ROUTE_MARKETPLACE,
-        labelRes = R.string.nav_marketplace,
-        selectedIcon = Icons.Filled.Storefront,
-        unselectedIcon = Icons.Outlined.Storefront,
-        testTag = "nav_marketplace",
-    ),
-    VILLAGE_INFO(
-        route = ROUTE_VILLAGE_INFO,
-        labelRes = R.string.nav_village_info,
-        selectedIcon = Icons.Filled.LocationCity,
-        unselectedIcon = Icons.Outlined.LocationCity,
-        testTag = "nav_village_info",
-    ),
+    HOME(ROUTE_HOME, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
+    EMERGENCY(ROUTE_EMERGENCY, R.string.nav_emergency, Icons.Filled.Emergency, Icons.Outlined.Emergency, "nav_emergency"),
+    MARKETPLACE(ROUTE_MARKETPLACE, R.string.nav_marketplace, Icons.Filled.Storefront, Icons.Outlined.Storefront, "nav_marketplace"),
+    COURIER(ROUTE_COURIER, R.string.nav_courier, Icons.Filled.LocalShipping, Icons.Outlined.LocalShipping, "nav_courier"),
+    VILLAGE_INFO(ROUTE_VILLAGE_INFO, R.string.nav_village_info, Icons.Filled.LocationCity, Icons.Outlined.LocationCity, "nav_village_info"),
 }
 
 @Composable
-fun AmarGramApp(
-    viewModel: AmarGramViewModel = viewModel(),
-) {
+fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -115,20 +94,17 @@ fun AmarGramApp(
     val emergencyState by viewModel.emergencyState.collectAsStateWithLifecycle()
     val marketplaceState by viewModel.marketplaceState.collectAsStateWithLifecycle()
     val villageInfoState by viewModel.villageInfoState.collectAsStateWithLifecycle()
+    val courierState by viewModel.courierState.collectAsStateWithLifecycle()
 
     var pendingMarketProductId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        viewModel.snackbarMessage.collect { msg ->
-            snackbarHostState.showSnackbar(msg)
-        }
+        viewModel.snackbarMessage.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
     val navigateTo: (String) -> Unit = { route ->
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
@@ -157,19 +133,8 @@ fun AmarGramApp(
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navigateTo(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(dest.labelRes),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                    )
-                                },
+                                icon = { Icon(if (selected) dest.selectedIcon else dest.unselectedIcon, contentDescription = stringResource(dest.labelRes)) },
+                                label = { Text(stringResource(dest.labelRes), style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = if (isEmergency) extraColors.emergency else MaterialTheme.colorScheme.primary,
                                     selectedTextColor = if (isEmergency) extraColors.emergency else MaterialTheme.colorScheme.primary,
@@ -184,17 +149,11 @@ fun AmarGramApp(
                 }
             },
         ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
+            Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 if (useNavigationRail) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets.statusBars),
+                        modifier = Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars),
                     ) {
                         AmarGramDestination.entries.forEach { dest ->
                             val selected = currentRoute == dest.route
@@ -202,19 +161,8 @@ fun AmarGramApp(
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateTo(dest.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(dest.labelRes),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                    )
-                                },
+                                icon = { Icon(if (selected) dest.selectedIcon else dest.unselectedIcon, contentDescription = stringResource(dest.labelRes)) },
+                                label = { Text(stringResource(dest.labelRes), style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = if (isEmergency) extraColors.emergency else MaterialTheme.colorScheme.primary,
                                     selectedTextColor = if (isEmergency) extraColors.emergency else MaterialTheme.colorScheme.primary,
@@ -226,36 +174,27 @@ fun AmarGramApp(
                     }
                 }
 
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = ROUTE_HOME,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    NavHost(navController = navController, startDestination = ROUTE_HOME, modifier = Modifier.fillMaxSize()) {
                         composable(ROUTE_HOME) {
                             HomeScreen(
                                 villageState = villageInfoState,
-                                featuredProducts = marketplaceState.listings,
+                                featuredProducts = marketplaceState.allListings,
                                 onOpenEmergency = { category ->
-                                    if (category != null) {
-                                        viewModel.selectEmergencyCategory(category)
-                                    } else {
-                                        viewModel.selectEmergencyCategory(EmergencyCategory.ALL)
-                                    }
+                                    viewModel.selectEmergencyCategory(category ?: EmergencyCategory.ALL)
                                     navigateTo(ROUTE_EMERGENCY)
                                 },
                                 onOpenMarketplace = { productId ->
                                     pendingMarketProductId = productId
                                     navigateTo(ROUTE_MARKETPLACE)
                                 },
+                                onOpenCourier = { navigateTo(ROUTE_COURIER) },
                                 onOpenVillageInfo = { navigateTo(ROUTE_VILLAGE_INFO) },
+                                onSaveNotice = viewModel::saveNotice,
+                                onDeleteNotice = viewModel::deleteNotice,
                                 onShowMessage = viewModel::showMessage,
                             )
                         }
-
                         composable(ROUTE_EMERGENCY) {
                             EmergencyScreen(
                                 uiState = emergencyState,
@@ -268,27 +207,49 @@ fun AmarGramApp(
                                 onShowMessage = viewModel::showMessage,
                             )
                         }
-
                         composable(ROUTE_MARKETPLACE) {
                             MarketplaceScreen(
                                 uiState = marketplaceState,
+                                courierFeeInside = courierState.profile.insideUnionFee,
                                 initialSelectedProductId = pendingMarketProductId,
                                 onClearInitialSelected = { pendingMarketProductId = null },
                                 onSelectCategory = viewModel::selectMarketCategory,
+                                onSelectShopCategory = viewModel::selectShopCategory,
                                 onQueryChange = viewModel::updateMarketQuery,
                                 onToggleHideSold = viewModel::toggleHideSold,
+                                onSaveShop = viewModel::saveShop,
+                                onDeleteShop = viewModel::deleteShop,
                                 onPostProduct = viewModel::postProduct,
                                 onToggleProductSold = viewModel::toggleProductSold,
                                 onDeleteProduct = viewModel::deleteProduct,
+                                onPlaceOrder = viewModel::placeOrder,
+                                onDeleteOrder = viewModel::deleteOrder,
                                 onShowMessage = viewModel::showMessage,
                             )
                         }
-
+                        composable(ROUTE_COURIER) {
+                            CourierScreen(
+                                uiState = courierState,
+                                onSaveProfile = viewModel::saveCourierProfile,
+                                onSaveRate = viewModel::saveCourierRate,
+                                onDeleteRate = viewModel::deleteCourierRate,
+                                onBookParcel = viewModel::bookCourierParcel,
+                                onAdvanceStatus = viewModel::advanceBookingStatus,
+                                onDeleteBooking = viewModel::deleteCourierBooking,
+                                onShowMessage = viewModel::showMessage,
+                            )
+                        }
                         composable(ROUTE_VILLAGE_INFO) {
                             VillageInfoScreen(
                                 uiState = villageInfoState,
                                 onSelectCategory = viewModel::selectVillageCategory,
                                 onQueryChange = viewModel::updateVillageQuery,
+                                onVillagePopQueryChange = viewModel::updateVillagePopQuery,
+                                onSaveProfile = viewModel::saveUnionProfile,
+                                onSavePlace = viewModel::savePlace,
+                                onDeletePlace = viewModel::deletePlace,
+                                onSaveVillagePop = viewModel::saveVillagePopulation,
+                                onDeleteVillagePop = viewModel::deleteVillagePopulation,
                                 onShowMessage = viewModel::showMessage,
                             )
                         }

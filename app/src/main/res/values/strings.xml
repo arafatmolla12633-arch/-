@@ -1,19 +1,21 @@
 <resources>
-    <string name="app_name">আমার গ্রাম</string>
-    <string name="app_tagline">আমাদের ঐতিহ্য • আমাদের সেবা • আমাদের বাজার</string>
+    <string name="app_name">আমার ইউনিয়ন</string>
+    <string name="app_tagline">৭নং ঢলুয়া ইউনিয়ন • বরগুনা সদর, বরগুনা</string>
     <string name="nav_home">হোম</string>
-    <string name="nav_marketplace">মার্কেটপ্লেস</string>
-    <string name="nav_emergency">জরুরি নম্বর</string>
-    <string name="nav_village_info">গ্রামের তথ্য</string>
+    <string name="nav_emergency">জরুরি</string>
+    <string name="nav_marketplace">মার্কেট</string>
+    <string name="nav_courier">কুরিয়ার</string>
+    <string name="nav_village_info">ইউনিয়ন</string>
     <string name="action_call">কল করুন</string>
     <string name="action_sms">মেসেজ</string>
     <string name="action_copy">কপি</string>
     <string name="msg_number_copied">নম্বর কপি করা হয়েছে</string>
     <string name="msg_dialer_unavailable">এই ডিভাইসে কল করার অ্যাপ পাওয়া যায়নি</string>
     <string name="msg_sms_unavailable">এই ডিভাইসে মেসেজ অ্যাপ পাওয়া যায়নি</string>
-    <string name="cd_village_hero">সবুজ বাংলাদেশের সকালের গ্রামের দৃশ্য</string>
+    <string name="cd_village_hero">সবুজ ঢলুয়া ইউনিয়নের সকালের দৃশ্য</string>
     <string name="cd_emergency_banner">জরুরি সহায়তা ব্যানার</string>
     <string name="cd_product_image">পণ্যের ছবি</string>
+    <string name="cd_shop_image">দোকানের ছবি</string>
     <string name="cd_favorite_toggle">জরুরি তালিকায় সেভ করুন</string>
     <string name="cd_copy_number">নম্বর কপি করুন</string>
     <string name="cd_edit_contact">যোগাযোগ সম্পাদনা করুন</string>
