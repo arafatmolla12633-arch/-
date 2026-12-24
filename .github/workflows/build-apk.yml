@@ -10,6 +10,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -104,3 +106,17 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Prepare direct APK filename
+        if: success()
+        run: cp app/build/outputs/apk/debug/app-debug.apk amar-gram.apk
+
+      - name: Publish Direct APK to GitHub Release (No ZIP)
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "আমার গ্রাম (Direct APK Download)"
+          body: "ZIP ছাড়া সরাসরি amar-gram.apk ডাউনলোড করে আপনার Android ফোনে ইনস্টল করুন।"
+          make_latest: true
+          files: amar-gram.apk
