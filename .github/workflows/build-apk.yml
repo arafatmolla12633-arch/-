@@ -16,25 +16,36 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Configure Android SDK and licenses
+      - name: Configure Android SDK (API 37) and licenses
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_ROOT" > local.properties
+
           SDK_MANAGER="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
           if [ -x "$SDK_MANAGER" ]; then
-            yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+            yes | "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
             "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37.0" "build-tools;37.0.0" || true
-          else
-            echo "Warning: sdkmanager not found at $SDK_MANAGER; letting Gradle locate/download SDK."
+            "$SDK_MANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-37" || true
           fi
-          echo "Using ANDROID_HOME=$SDK_ROOT"
+
+          # Fix android-37 vs android-37.0 directory naming mismatch on Ubuntu runners
+          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
+          elif [ -d "$SDK_ROOT/platforms/android-37" ] && [ ! -e "$SDK_ROOT/platforms/android-37.0" ]; then
+            ln -s "$SDK_ROOT/platforms/android-37" "$SDK_ROOT/platforms/android-37.0"
+          fi
+
+          echo "Installed platforms:"
           ls -la "$SDK_ROOT/platforms" 2>/dev/null || true
+          echo "Installed build-tools:"
+          ls -la "$SDK_ROOT/build-tools" 2>/dev/null || true
 
       - name: Prepare debug signing keystore
         run: |
@@ -50,12 +61,43 @@ jobs:
             fi
           fi
 
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
       - name: Build Debug APK
+        shell: bash
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          set -o pipefail
+          echo "Checking gradle wrapper files:"
+          ls -la gradlew gradle/wrapper/ 2>&1 || true
+
+          if [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            echo "::warning::gradle-wrapper.jar missing, falling back to system gradle 9.3.1"
+            GRADLE_CMD="gradle"
+          fi
+
+          if ! $GRADLE_CMD :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log; then
+            ERR_SUMMARY="$(grep -E -m 5 "FAILURE:|What went wrong:|Could not|Execution failed|ERROR:|Exception:" build.log | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-450)"
+            echo "::error::Gradle failed: ${ERR_SUMMARY:-See build.log artifact}"
+            exit 1
+          fi
+
+      - name: Upload Build Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-error-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload APK Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: amar-gram-debug-apk
