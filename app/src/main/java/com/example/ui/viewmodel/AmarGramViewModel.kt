@@ -186,9 +186,23 @@ class AmarGramViewModel(
         else cloud.observeChatMessages(peerUid).safeCloud(emptyList())
     }
 
+    private val appContext = application.applicationContext
+
     init {
         viewModelScope.launch {
             cloud.ensureMyProfileExists()
+        }
+        viewModelScope.launch {
+            cloud.observeNoticeAlertItems()
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                }
+                .collect { items ->
+                    com.example.notifications.NoticeNotificationHelper.processNotices(appContext, items)
+                }
         }
     }
 
@@ -709,6 +723,9 @@ class AmarGramViewModel(
         viewModelScope.launch {
             val myName = socialState.value.currentProfile.name
             cloud.sendChatMessage(peerUid, peerName, myName, text)
+                .onFailure {
+                    _snackbarMessage.tryEmit("মেসেজ পাঠানো যায়নি: ${it.localizedMessage ?: "ইন্টারনেট সংযোগ পরীক্ষা করুন"}")
+                }
         }
     }
 

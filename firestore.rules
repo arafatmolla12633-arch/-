@@ -552,7 +552,13 @@ service cloud.firestore {
 
     // --- Real-Time 1-to-1 Chat Threads & Messages (Strictly Participants Only) ---
     match /chat_threads/{threadId} {
-      allow get: if isSignedIn() && isValidId(threadId) && request.auth.uid in existing().memberUids;
+      allow get: if isSignedIn() && isValidId(threadId) && (
+        (resource == null && (
+          threadId.matches('^' + request.auth.uid + '_.+') ||
+          threadId.matches('.+_' + request.auth.uid + '$')
+        )) ||
+        (resource != null && request.auth.uid in existing().memberUids)
+      );
       allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
       allow create: if isSignedIn() && isValidId(threadId) &&
         request.auth.uid in incoming().memberUids &&

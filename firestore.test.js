@@ -185,6 +185,10 @@ test("Real-time 1-to-1 chat threads restrict access strictly to memberUids", asy
   const now = new Date(Date.now() - 1000);
 
   const threadId = `${ALICE_UID}_${BOB_UID}`;
+  // Regression test: sendChatMessage calls get() before creating the thread
+  await assertSucceeds(aliceDb.collection("chat_threads").doc(threadId).get());
+  await assertFails(eveDb.collection("chat_threads").doc(threadId).get());
+
   await assertSucceeds(
     aliceDb.collection("chat_threads").doc(threadId).set({
       memberUids: [ALICE_UID, BOB_UID],

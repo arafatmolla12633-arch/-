@@ -1,6 +1,10 @@
 package com.example.ui.navigation
 
+import android.Manifest
 import android.app.Application
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,6 +78,8 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MarketplaceScreen
 import com.example.ui.screens.SocialScreen
 import com.example.ui.screens.VillageInfoScreen
+import com.example.notifications.NoticeCheckWorker
+import com.example.notifications.NoticeNotificationHelper
 import com.example.ui.theme.LocalAmarGramColors
 import com.example.ui.viewmodel.AmarGramViewModel
 import com.google.firebase.Firebase
@@ -122,6 +128,20 @@ fun AmarGramApp() {
         val scope = rememberCoroutineScope()
         val credentialManager = remember(context) { CredentialManager.create(context) }
 
+        val notificationPermLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { /* Handled gracefully; notifications fire whenever OS permission is enabled */ }
+
+        LaunchedEffect(uid) {
+            NoticeNotificationHelper.createNotificationChannel(context)
+            NoticeCheckWorker.schedule(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !NoticeNotificationHelper.hasNotificationPermission(context)
+            ) {
+                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
         key(uid) {
             val vm: AmarGramViewModel = viewModel(
                 key = uid,
@@ -134,6 +154,7 @@ fun AmarGramApp() {
             AmarGramMainContent(
                 viewModel = vm,
                 onSignOut = {
+                    NoticeCheckWorker.cancel(context)
                     performSignOut(credentialManager, scope) {
                         currentUser = null
                     }

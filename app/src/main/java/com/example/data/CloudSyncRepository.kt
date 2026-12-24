@@ -242,6 +242,24 @@ class CloudSyncRepository(
         )
     }
 
+    fun observeNoticeAlertItems(): Flow<List<com.example.notifications.NoticeSnapshotItem>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("notices").orderBy("updatedAt", Query.Direction.DESCENDING).limit(20).snapshots().map { snap ->
+                snap.documents.map { doc ->
+                    com.example.notifications.NoticeSnapshotItem(
+                        id = doc.id,
+                        title = doc.getString("title").orEmpty(),
+                        body = doc.getString("body").orEmpty(),
+                        tag = doc.getString("tag") ?: "নোটিশ",
+                        isUrgent = doc.getBoolean("urgent") ?: false,
+                        updatedAtMillis = doc.tsMillis("updatedAt"),
+                    )
+                }
+            }.handleStreamErrors(OperationType.LIST, "notices", uid)
+        )
+    }
+
     suspend fun upsertNotice(notice: VillageNotice): Result<Unit> =
         runSafeWrite("notices/${notice.id}", OperationType.WRITE) {
             requireUserId()
