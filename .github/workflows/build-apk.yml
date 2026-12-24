@@ -68,6 +68,19 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Verify Firebase config files
+        shell: bash
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::MISSING app/google-services.json in repository! GitHub Push may have excluded it."
+            exit 1
+          fi
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "::error::MISSING app/src/main/res/values/firebase_applet_config.xml in repository!"
+            exit 1
+          fi
+          echo "Firebase config files verified OK."
+
       - name: Build Debug APK
         shell: bash
         run: |
@@ -84,7 +97,7 @@ jobs:
           fi
 
           if ! $GRADLE_CMD :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log; then
-            ERR_SUMMARY="$(grep -E -m 5 "FAILURE:|What went wrong:|Could not|Execution failed|ERROR:|Exception:" build.log | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-450)"
+            ERR_SUMMARY="$(grep -E -m 8 "FAILURE:|What went wrong:|Unresolved reference|e: |Could not|Execution failed|ERROR:|OutOfMemoryError|Exception:" build.log | tr '\n' ' ' | sed 's/%/%25/g' | cut -c1-800)"
             echo "::error::Gradle failed: ${ERR_SUMMARY:-See build.log artifact}"
             exit 1
           fi
