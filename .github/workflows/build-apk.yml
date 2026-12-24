@@ -144,7 +144,16 @@ jobs:
 
       - name: Prepare direct APK filename
         if: success()
-        run: cp app/build/outputs/apk/debug/app-debug.apk amar-union.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk amar-union.apk
+          if [ -f debug.keystore ]; then
+            APK_SHA1="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep 'SHA1:' | head -n1 | sed 's/.*SHA1:[[:space:]]*//')"
+            APK_SHA1_FLAT="$(echo "$APK_SHA1" | tr -d ':' | tr 'A-F' 'a-f')"
+            echo "::notice::CI Signing SHA-1: $APK_SHA1"
+            if [ -s app/google-services.json ] && ! grep -qi "$APK_SHA1_FLAT" app/google-services.json; then
+              echo "::warning::Signing SHA-1 ($APK_SHA1_FLAT) is NOT registered in app/google-services.json!"
+            fi
+          fi
 
       - name: Publish Direct APK to GitHub Release (No ZIP)
         if: success()

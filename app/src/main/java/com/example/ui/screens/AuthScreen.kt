@@ -56,6 +56,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.TextButton
 import com.example.data.attemptAutoSignIn
 import com.example.data.onGoogleSignInClicked
 
@@ -67,6 +76,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 
     var isCheckingAuto by remember { mutableStateOf(true) }
     var isSigningIn by remember { mutableStateOf(false) }
+    var signInStatus by remember { mutableStateOf("লগইন হচ্ছে...") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -91,10 +101,11 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .widthIn(max = 520.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -176,11 +187,14 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 }
             }
 
+            Spacer(modifier = Modifier.height(20.dp))
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (errorMessage != null) {
+                val activeError = errorMessage
+                if (activeError != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
                         shape = RoundedCornerShape(14.dp),
@@ -188,19 +202,48 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
                     ) {
-                        Text(
-                            text = errorMessage ?: "",
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
+                        Column(
                             modifier = Modifier.padding(12.dp),
-                        )
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = activeError,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("auth_error", activeError))
+                                    Toast.makeText(context, "ত্রুটির তথ্য কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.testTag("copy_auth_error_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "ত্রুটির তথ্য কপি করুন",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "ত্রুটির তথ্য কপি করুন",
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
                     }
                 }
 
                 Button(
                     onClick = {
                         errorMessage = null
+                        signInStatus = "Google অ্যাকাউন্ট নির্বাচন করুন..."
                         isSigningIn = true
                         onGoogleSignInClicked(
                             context = context,
@@ -214,8 +257,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 errorMessage = msg
                             },
                             scope = scope,
-                            onAuthCancelled = {
+                            onStatusChange = { status -> signInStatus = status },
+                            onAuthCancelled = { diagnostic ->
                                 isSigningIn = false
+                                errorMessage = diagnostic
                             },
                         )
                     },
@@ -238,8 +283,9 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (isCheckingAuto) "অ্যাকাউন্ট যাচাই হচ্ছে..." else "লগইন হচ্ছে...",
+                            text = if (isCheckingAuto) "অ্যাকাউন্ট যাচাই হচ্ছে..." else signInStatus,
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
                         )
                     } else {
                         Icon(Icons.Filled.AccountCircle, contentDescription = null)
