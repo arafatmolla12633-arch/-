@@ -25,11 +25,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -84,6 +88,7 @@ fun HomeScreen(
     onOpenMarketplace: (String?) -> Unit,
     onOpenCourier: () -> Unit,
     onOpenVillageInfo: () -> Unit,
+    onOpenSocial: (Int) -> Unit,
     onSaveNotice: (String?, String, String, String, String, Boolean) -> Unit,
     onDeleteNotice: (String) -> Unit,
     onShowMessage: (String) -> Unit,
@@ -113,6 +118,15 @@ fun HomeScreen(
             EmergencyQuickStrip(
                 onCall999 = { openPhoneDialer(context, "999") { onShowMessage(dialerUnavailableMsg) } },
                 onOpenEmergency = { onOpenEmergency(EmergencyCategory.ALL) },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+
+        item {
+            SocialCommunityHighlightCard(
+                onOpenFeed = { onOpenSocial(0) },
+                onOpenChat = { onOpenSocial(1) },
+                onOpenProfile = { onOpenSocial(2) },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -297,6 +311,61 @@ private fun EmergencyQuickStrip(onCall999: () -> Unit, onOpenEmergency: () -> Un
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("৯৯৯")
             }
+        }
+    }
+}
+
+@Composable
+private fun SocialCommunityHighlightCard(
+    onOpenFeed: () -> Unit,
+    onOpenChat: () -> Unit,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onOpenFeed,
+        modifier = modifier.fillMaxWidth().testTag("home_card_social"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Outlined.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(10.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ইউনিয়ন সমাজ (নতুন)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("প্রোফাইল সাজান, ছবি ও অনুভূতি পোস্ট করুন এবং চ্যাট করুন", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f))
+                }
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SocialQuickMiniBtn("ছবি পোস্ট", Icons.Outlined.PhotoLibrary, onOpenFeed, Modifier.weight(1f))
+                SocialQuickMiniBtn("চ্যাট", Icons.Outlined.ChatBubbleOutline, onOpenChat, Modifier.weight(1f))
+                SocialQuickMiniBtn("প্রোফাইল", Icons.Outlined.Person, onOpenProfile, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SocialQuickMiniBtn(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }

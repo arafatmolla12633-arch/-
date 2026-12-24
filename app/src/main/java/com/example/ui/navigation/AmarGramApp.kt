@@ -60,6 +60,7 @@ import com.example.ui.screens.CourierScreen
 import com.example.ui.screens.EmergencyScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MarketplaceScreen
+import com.example.ui.screens.SocialScreen
 import com.example.ui.screens.VillageInfoScreen
 import com.example.ui.theme.LocalAmarGramColors
 import com.example.ui.viewmodel.AmarGramViewModel
@@ -69,6 +70,7 @@ const val ROUTE_EMERGENCY = "emergency"
 const val ROUTE_MARKETPLACE = "marketplace"
 const val ROUTE_COURIER = "courier"
 const val ROUTE_VILLAGE_INFO = "village_info"
+const val ROUTE_SOCIAL = "social"
 
 enum class AmarGramDestination(
     val route: String,
@@ -95,8 +97,10 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
     val marketplaceState by viewModel.marketplaceState.collectAsStateWithLifecycle()
     val villageInfoState by viewModel.villageInfoState.collectAsStateWithLifecycle()
     val courierState by viewModel.courierState.collectAsStateWithLifecycle()
+    val socialState by viewModel.socialState.collectAsStateWithLifecycle()
 
     var pendingMarketProductId by remember { mutableStateOf<String?>(null) }
+    var pendingSocialTab by remember { mutableStateOf(0) }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessage.collect { msg -> snackbarHostState.showSnackbar(msg) }
@@ -121,7 +125,7 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useNavigationRail) {
+                if (!useNavigationRail && currentRoute != ROUTE_SOCIAL) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                         tonalElevation = 3.dp,
@@ -190,6 +194,10 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                                 },
                                 onOpenCourier = { navigateTo(ROUTE_COURIER) },
                                 onOpenVillageInfo = { navigateTo(ROUTE_VILLAGE_INFO) },
+                                onOpenSocial = { tab ->
+                                    pendingSocialTab = tab
+                                    navController.navigate(ROUTE_SOCIAL) { launchSingleTop = true }
+                                },
                                 onSaveNotice = viewModel::saveNotice,
                                 onDeleteNotice = viewModel::deleteNotice,
                                 onShowMessage = viewModel::showMessage,
@@ -250,6 +258,23 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                                 onDeletePlace = viewModel::deletePlace,
                                 onSaveVillagePop = viewModel::saveVillagePopulation,
                                 onDeleteVillagePop = viewModel::deleteVillagePopulation,
+                                onShowMessage = viewModel::showMessage,
+                            )
+                        }
+                        composable(ROUTE_SOCIAL) {
+                            SocialScreen(
+                                uiState = socialState,
+                                initialTab = pendingSocialTab,
+                                onNavigateBack = { navController.popBackStack() },
+                                onSaveProfile = viewModel::saveSocialProfile,
+                                onSwitchProfile = viewModel::switchSocialProfile,
+                                onDeleteProfile = viewModel::deleteSocialProfile,
+                                onAddPost = viewModel::addSocialPost,
+                                onToggleLike = viewModel::toggleLikeSocialPost,
+                                onAddComment = viewModel::addCommentToSocialPost,
+                                onDeletePost = viewModel::deleteSocialPost,
+                                onSendMessage = viewModel::sendSocialMessage,
+                                onDeleteMessage = viewModel::deleteSocialMessage,
                                 onShowMessage = viewModel::showMessage,
                             )
                         }

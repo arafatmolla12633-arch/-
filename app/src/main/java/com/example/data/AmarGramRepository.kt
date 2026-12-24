@@ -57,6 +57,15 @@ class AmarGramRepository(private val context: Context) {
     private val _courierBookings = MutableStateFlow<List<CourierBooking>>(emptyList())
     val courierBookings: StateFlow<List<CourierBooking>> = _courierBookings.asStateFlow()
 
+    private val _socialProfiles = MutableStateFlow(DefaultVillageData.defaultSocialProfiles)
+    val socialProfiles: StateFlow<List<SocialProfile>> = _socialProfiles.asStateFlow()
+
+    private val _socialPosts = MutableStateFlow(DefaultVillageData.defaultSocialPosts)
+    val socialPosts: StateFlow<List<SocialPost>> = _socialPosts.asStateFlow()
+
+    private val _socialMessages = MutableStateFlow<List<SocialMessage>>(emptyList())
+    val socialMessages: StateFlow<List<SocialMessage>> = _socialMessages.asStateFlow()
+
     suspend fun loadAll() = withContext(Dispatchers.IO) {
         _unionProfile.value = loadJsonObject(KEY_UNION_PROFILE)?.let { decodeUnionProfile(it) }
             ?: DefaultVillageData.defaultUnionProfile
@@ -102,6 +111,17 @@ class AmarGramRepository(private val context: Context) {
         }
 
         _courierBookings.value = loadList(KEY_COURIER_BOOKINGS, ::decodeCourierBooking)
+
+        _socialProfiles.value = loadList(KEY_SOCIAL_PROFILES, ::decodeSocialProfile)
+            .ifEmpty { DefaultVillageData.defaultSocialProfiles }
+
+        _socialPosts.value = if (prefs.contains(KEY_SOCIAL_POSTS)) {
+            loadList(KEY_SOCIAL_POSTS, ::decodeSocialPost)
+        } else {
+            DefaultVillageData.defaultSocialPosts
+        }
+
+        _socialMessages.value = loadList(KEY_SOCIAL_MESSAGES, ::decodeSocialMessage)
     }
 
     // Union Profile & Directory CRUD
@@ -441,6 +461,175 @@ class AmarGramRepository(private val context: Context) {
         saveList(KEY_COURIER_BOOKINGS, updated, ::encodeCourierBooking)
     }
 
+    // Social Community (On-Device Profiles, Photo Posts, Comments, Chat)
+    suspend fun upsertSocialProfile(
+        existingId: String?,
+        name: String,
+        villageOrWard: String,
+        bio: String,
+        phoneNumber: String,
+        avatarUri: Uri?,
+        coverUri: Uri?,
+        setAsCurrent: Boolean,
+    ): SocialProfile = withContext(Dispatchers.IO) {
+        val existing = existingId?.let { id -> _socialProfiles.value.firstOrNull { it.id == id } }
+        val newAvatar = avatarUri?.let { persistImage(it, "avatar") } ?: existing?.avatarLocalPath
+        val newCover = coverUri?.let { persistImage(it, "cover") } ?: existing?.coverLocalPath
+        val profile = SocialProfile(
+            id = existingId ?: "prof_${UUID.randomUUID()}",
+            name = name.trim().ifBlank { "ইউনিয়ন সদস্য" },
+            villageOrWard = villageOrWard.trim().ifBlank { "৭নং ঢলুয়া ইউনিয়ন" },
+            bio = bio.trim(),
+            phoneNumber = phoneNumber.trim(),
+            avatarLocalPath = newAvatar,
+            coverLocalPath = newCover,
+            isCurrentUser = setAsCurrent || existing?.isCurrentUser == true,
+        )
+        val baseList = upsertInList(_socialProfiles.value, profile, addToTop = false) { it.id == profile.id }
+        val updated = if (setAsCurrent) {
+            baseList.map { it.copy(isCurrentUser = it.id == profile.id) }
+        } else {
+            baseList
+        }
+        _socialProfiles.value = updated
+        saveList(KEY_SOCIAL_PROFILES, updated, ::encodeSocialProfile)
+
+        if (existing != null) {
+            val syncedPosts = _socialPosts.value.map { post ->
+                if (post.authorId == profile.id) {
+                    post.copy(
+                        authorName = profile.name,
+                        authorVillage = profile.villageOrWard,
+                        authorAvatarPath = profile.avatarLocalPath,
+                    )
+                } else post
+            }
+            _socialPosts.value = syncedPosts
+            saveList(KEY_SOCIAL_POSTS, syncedPosts, ::encodeSocialPost)
+        }
+        profile
+    }
+
+    suspend fun switchCurrentSocialProfile(profileId: String) = withContext(Dispatchers.IO) {
+        val updated = _socialProfiles.value.map { it.copy(isCurrentUser = it.id == profileId) }
+        _socialProfiles.value = updated
+        saveList(KEY_SOCIAL_PROFILES, updated, ::encodeSocialProfile)
+    }
+
+    suspend fun deleteSocialProfile(profileId: String) = withContext(Dispatchers.IO) {
+        if (_socialProfiles.value.size <= 1) return@withContext
+        val target = _socialProfiles.value.firstOrNull { it.id == profileId }
+        target?.avatarLocalPath?.let { runCatching { File(it).delete() } }
+        target?.coverLocalPath?.let { runCatching { File(it).delete() } }
+        var updated = _socialProfiles.value.filterNot { it.id == profileId }
+        if (updated.none { it.isCurrentUser }) {
+            updated = updated.mapIndexed { idx, p -> p.copy(isCurrentUser = idx == 0) }
+        }
+        _socialProfiles.value = updated
+        saveList(KEY_SOCIAL_PROFILES, updated, ::encodeSocialProfile)
+    }
+
+    suspend fun addSocialPost(
+        author: SocialProfile,
+        text: String,
+        feeling: PostFeeling,
+        imageUri: Uri?,
+    ): SocialPost = withContext(Dispatchers.IO) {
+        val imagePath = imageUri?.let { persistImage(it, "post") }
+        val post = SocialPost(
+            id = "sp_${UUID.randomUUID()}",
+            authorId = author.id,
+            authorName = author.name,
+            authorVillage = author.villageOrWard,
+            authorAvatarPath = author.avatarLocalPath,
+            text = text.trim(),
+            feeling = feeling,
+            localImagePath = imagePath,
+            fallbackDrawableRes = null,
+            likeCount = 0,
+            likedByMe = false,
+            comments = emptyList(),
+            timeLabel = "এইমাত্র",
+            isExample = false,
+            createdAtMillis = System.currentTimeMillis(),
+        )
+        val updated = listOf(post) + _socialPosts.value
+        _socialPosts.value = updated
+        saveList(KEY_SOCIAL_POSTS, updated, ::encodeSocialPost)
+        post
+    }
+
+    suspend fun toggleLikeSocialPost(postId: String) = withContext(Dispatchers.IO) {
+        val updated = _socialPosts.value.map { post ->
+            if (post.id == postId) {
+                val nowLiked = !post.likedByMe
+                post.copy(
+                    likedByMe = nowLiked,
+                    likeCount = (post.likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0),
+                )
+            } else post
+        }
+        _socialPosts.value = updated
+        saveList(KEY_SOCIAL_POSTS, updated, ::encodeSocialPost)
+    }
+
+    suspend fun addCommentToSocialPost(postId: String, author: SocialProfile, text: String) = withContext(Dispatchers.IO) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return@withContext
+        val comment = SocialComment(
+            id = "sc_${UUID.randomUUID()}",
+            authorId = author.id,
+            authorName = author.name,
+            text = trimmed,
+            timeLabel = "এইমাত্র",
+        )
+        val updated = _socialPosts.value.map { post ->
+            if (post.id == postId) post.copy(comments = post.comments + comment) else post
+        }
+        _socialPosts.value = updated
+        saveList(KEY_SOCIAL_POSTS, updated, ::encodeSocialPost)
+    }
+
+    suspend fun deleteSocialPost(postId: String) = withContext(Dispatchers.IO) {
+        _socialPosts.value.firstOrNull { it.id == postId }?.localImagePath?.let {
+            runCatching { File(it).delete() }
+        }
+        val updated = _socialPosts.value.filterNot { it.id == postId }
+        _socialPosts.value = updated
+        saveList(KEY_SOCIAL_POSTS, updated, ::encodeSocialPost)
+    }
+
+    suspend fun sendSocialMessage(
+        peerId: String,
+        senderId: String,
+        text: String,
+        imageUri: Uri?,
+    ) = withContext(Dispatchers.IO) {
+        val imagePath = imageUri?.let { persistImage(it, "msg") }
+        if (text.isBlank() && imagePath == null) return@withContext
+        val message = SocialMessage(
+            id = "sm_${UUID.randomUUID()}",
+            threadPeerId = peerId,
+            senderId = senderId,
+            text = text.trim(),
+            localImagePath = imagePath,
+            timeLabel = "এইমাত্র",
+            createdAtMillis = System.currentTimeMillis(),
+        )
+        val updated = _socialMessages.value + message
+        _socialMessages.value = updated
+        saveList(KEY_SOCIAL_MESSAGES, updated, ::encodeSocialMessage)
+    }
+
+    suspend fun deleteSocialMessage(messageId: String) = withContext(Dispatchers.IO) {
+        _socialMessages.value.firstOrNull { it.id == messageId }?.localImagePath?.let {
+            runCatching { File(it).delete() }
+        }
+        val updated = _socialMessages.value.filterNot { it.id == messageId }
+        _socialMessages.value = updated
+        saveList(KEY_SOCIAL_MESSAGES, updated, ::encodeSocialMessage)
+    }
+
     // Helpers
     private fun <T> upsertInList(
         list: List<T>,
@@ -772,6 +961,94 @@ class AmarGramRepository(private val context: Context) {
         fromOrderId = o.optString("fromOrderId").takeIf { it.isNotBlank() },
     )
 
+    private fun encodeSocialProfile(p: SocialProfile) = JSONObject().apply {
+        put("id", p.id); put("name", p.name); put("villageOrWard", p.villageOrWard)
+        put("bio", p.bio); put("phoneNumber", p.phoneNumber)
+        if (p.avatarLocalPath != null) put("avatarLocalPath", p.avatarLocalPath)
+        if (p.coverLocalPath != null) put("coverLocalPath", p.coverLocalPath)
+        put("isCurrentUser", p.isCurrentUser)
+    }
+
+    private fun decodeSocialProfile(o: JSONObject) = SocialProfile(
+        id = o.getString("id"),
+        name = o.optString("name", "ইউনিয়ন সদস্য"),
+        villageOrWard = o.optString("villageOrWard", "৭নং ঢলুয়া ইউনিয়ন"),
+        bio = o.optString("bio", ""),
+        phoneNumber = o.optString("phoneNumber", ""),
+        avatarLocalPath = o.optString("avatarLocalPath").takeIf { it.isNotBlank() },
+        coverLocalPath = o.optString("coverLocalPath").takeIf { it.isNotBlank() },
+        isCurrentUser = o.optBoolean("isCurrentUser", false),
+    )
+
+    private fun encodeSocialPost(p: SocialPost) = JSONObject().apply {
+        put("id", p.id); put("authorId", p.authorId); put("authorName", p.authorName)
+        put("authorVillage", p.authorVillage)
+        if (p.authorAvatarPath != null) put("authorAvatarPath", p.authorAvatarPath)
+        put("text", p.text); put("feeling", p.feeling.name)
+        if (p.localImagePath != null) put("localImagePath", p.localImagePath)
+        if (p.fallbackDrawableRes != null) put("fallbackDrawableRes", p.fallbackDrawableRes)
+        put("likeCount", p.likeCount); put("likedByMe", p.likedByMe)
+        put("timeLabel", p.timeLabel); put("isExample", p.isExample)
+        put("createdAtMillis", p.createdAtMillis)
+        val commentsArr = JSONArray()
+        p.comments.forEach { c ->
+            commentsArr.put(JSONObject().apply {
+                put("id", c.id); put("authorId", c.authorId); put("authorName", c.authorName)
+                put("text", c.text); put("timeLabel", c.timeLabel)
+            })
+        }
+        put("comments", commentsArr)
+    }
+
+    private fun decodeSocialPost(o: JSONObject): SocialPost {
+        val commentsArr = o.optJSONArray("comments") ?: JSONArray()
+        val comments = List(commentsArr.length()) { i ->
+            val c = commentsArr.getJSONObject(i)
+            SocialComment(
+                id = c.optString("id", UUID.randomUUID().toString()),
+                authorId = c.optString("authorId", ""),
+                authorName = c.optString("authorName", "সদস্য"),
+                text = c.optString("text", ""),
+                timeLabel = c.optString("timeLabel", ""),
+            )
+        }
+        val fallback = o.optInt("fallbackDrawableRes", 0).takeIf { it != 0 }
+        return SocialPost(
+            id = o.getString("id"),
+            authorId = o.optString("authorId", ""),
+            authorName = o.optString("authorName", "সদস্য"),
+            authorVillage = o.optString("authorVillage", ""),
+            authorAvatarPath = o.optString("authorAvatarPath").takeIf { it.isNotBlank() },
+            text = o.optString("text", ""),
+            feeling = PostFeeling.entries.firstOrNull { it.name == o.optString("feeling") } ?: PostFeeling.NONE,
+            localImagePath = o.optString("localImagePath").takeIf { it.isNotBlank() },
+            fallbackDrawableRes = fallback,
+            likeCount = o.optInt("likeCount", 0),
+            likedByMe = o.optBoolean("likedByMe", false),
+            comments = comments,
+            timeLabel = o.optString("timeLabel", ""),
+            isExample = o.optBoolean("isExample", false),
+            createdAtMillis = o.optLong("createdAtMillis", 0L),
+        )
+    }
+
+    private fun encodeSocialMessage(m: SocialMessage) = JSONObject().apply {
+        put("id", m.id); put("threadPeerId", m.threadPeerId); put("senderId", m.senderId)
+        put("text", m.text)
+        if (m.localImagePath != null) put("localImagePath", m.localImagePath)
+        put("timeLabel", m.timeLabel); put("createdAtMillis", m.createdAtMillis)
+    }
+
+    private fun decodeSocialMessage(o: JSONObject) = SocialMessage(
+        id = o.getString("id"),
+        threadPeerId = o.optString("threadPeerId", ""),
+        senderId = o.optString("senderId", ""),
+        text = o.optString("text", ""),
+        localImagePath = o.optString("localImagePath").takeIf { it.isNotBlank() },
+        timeLabel = o.optString("timeLabel", ""),
+        createdAtMillis = o.optLong("createdAtMillis", 0L),
+    )
+
     companion object {
         private const val KEY_UNION_PROFILE = "union_profile"
         private const val KEY_STATS = "union_stats"
@@ -786,5 +1063,8 @@ class AmarGramRepository(private val context: Context) {
         private const val KEY_COURIER_PROFILE = "courier_profile"
         private const val KEY_COURIER_RATES = "courier_rates"
         private const val KEY_COURIER_BOOKINGS = "courier_bookings"
+        private const val KEY_SOCIAL_PROFILES = "social_profiles"
+        private const val KEY_SOCIAL_POSTS = "social_posts"
+        private const val KEY_SOCIAL_MESSAGES = "social_messages"
     }
 }

@@ -595,4 +595,34 @@ object DefaultVillageData {
             weightNote = "১ কেজি পর্যন্ত (সম্পাদনাযোগ্য)",
         ),
     )
+
+    val defaultSocialProfiles = listOf(
+        SocialProfile(
+            id = "me_default",
+            name = "আপনার নাম লিখুন",
+            villageOrWard = "৭নং ঢলুয়া ইউনিয়ন",
+            bio = "আমার প্রোফাইল — এখান থেকে নিজের নাম, গ্রাম, ছবি ও বায়ো পরিবর্তন করুন।",
+            phoneNumber = "",
+            isCurrentUser = true,
+        ),
+    )
+
+    val defaultSocialPosts = listOf(
+        SocialPost(
+            id = "sp_welcome_example",
+            authorId = "me_default",
+            authorName = "৭নং ঢলুয়া ইউনিয়ন সমাজ (নমুনা)",
+            authorVillage = "৭নং ঢলুয়া ইউনিয়ন, বরগুনা সদর",
+            text = "সবুজ ঢলুয়া ইউনিয়নের সুন্দর সকাল! এখানে আপনি নিজের প্রোফাইল সাজিয়ে ছবি ও অনুভূতি শেয়ার করতে পারেন। এটি একটি নমুনা পোস্ট — চাইলে মুছে ফেলুন।",
+            feeling = PostFeeling.MORNING,
+            fallbackDrawableRes = R.drawable.img_village_hero,
+            likeCount = 0,
+            likedByMe = false,
+            comments = emptyList(),
+            timeLabel = "নমুনা পোস্ট",
+            isExample = true,
+            createdAtMillis = 1766560000000L,
+        ),
+    )
 }
+

@@ -14,8 +14,12 @@ import com.example.data.EmergencyContact
 import com.example.data.MarketplaceOrder
 import com.example.data.ProductCategory
 import com.example.data.ProductListing
+import com.example.data.PostFeeling
 import com.example.data.ShopCategory
 import com.example.data.ShopStall
+import com.example.data.SocialMessage
+import com.example.data.SocialPost
+import com.example.data.SocialProfile
 import com.example.data.UnionProfile
 import com.example.data.VillageCategory
 import com.example.data.VillageNotice
@@ -73,6 +77,13 @@ data class CourierUiState(
     val profile: CourierProfile = DefaultVillageData.defaultCourierProfile,
     val rates: List<CourierRate> = DefaultVillageData.defaultCourierRates,
     val bookings: List<CourierBooking> = emptyList(),
+)
+
+data class SocialUiState(
+    val profiles: List<SocialProfile> = DefaultVillageData.defaultSocialProfiles,
+    val currentProfile: SocialProfile = DefaultVillageData.defaultSocialProfiles.first(),
+    val posts: List<SocialPost> = DefaultVillageData.defaultSocialPosts,
+    val messages: List<SocialMessage> = emptyList(),
 )
 
 class AmarGramViewModel(application: Application) : AndroidViewModel(application) {
@@ -236,6 +247,21 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     ) { profile, rates, bookings ->
         CourierUiState(profile = profile, rates = rates, bookings = bookings)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CourierUiState())
+
+    val socialState: StateFlow<SocialUiState> = combine(
+        repository.socialProfiles,
+        repository.socialPosts,
+        repository.socialMessages,
+    ) { profiles, posts, messages ->
+        val safeProfiles = profiles.ifEmpty { DefaultVillageData.defaultSocialProfiles }
+        val active = safeProfiles.firstOrNull { it.isCurrentUser } ?: safeProfiles.first()
+        SocialUiState(
+            profiles = safeProfiles,
+            currentProfile = active,
+            posts = posts,
+            messages = messages,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SocialUiState())
 
     // Union Info Actions
     fun selectVillageCategory(category: VillageCategory) { _villageCategory.value = category }
@@ -580,6 +606,87 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.deleteCourierBooking(bookingId)
             _snackbarMessage.tryEmit("বুকিংটি মুছে ফেলা হয়েছে")
+        }
+    }
+
+    // Social Community Actions (On-Device)
+    fun saveSocialProfile(
+        existingId: String?,
+        name: String,
+        villageOrWard: String,
+        bio: String,
+        phoneNumber: String,
+        avatarUri: Uri?,
+        coverUri: Uri?,
+        setAsCurrent: Boolean,
+    ) {
+        viewModelScope.launch {
+            repository.upsertSocialProfile(
+                existingId = existingId,
+                name = name,
+                villageOrWard = villageOrWard,
+                bio = bio,
+                phoneNumber = phoneNumber,
+                avatarUri = avatarUri,
+                coverUri = coverUri,
+                setAsCurrent = setAsCurrent,
+            )
+            _snackbarMessage.tryEmit(
+                if (existingId == null) "নতুন প্রোফাইল তৈরি হয়েছে!" else "প্রোফাইল আপডেট হয়েছে!"
+            )
+        }
+    }
+
+    fun switchSocialProfile(profileId: String) {
+        viewModelScope.launch {
+            repository.switchCurrentSocialProfile(profileId)
+            _snackbarMessage.tryEmit("সক্রিয় প্রোফাইল পরিবর্তন হয়েছে")
+        }
+    }
+
+    fun deleteSocialProfile(profileId: String) {
+        viewModelScope.launch {
+            repository.deleteSocialProfile(profileId)
+            _snackbarMessage.tryEmit("প্রোফাইলটি মুছে ফেলা হয়েছে")
+        }
+    }
+
+    fun addSocialPost(text: String, feeling: PostFeeling, imageUri: Uri?) {
+        viewModelScope.launch {
+            val author = socialState.value.currentProfile
+            repository.addSocialPost(author, text, feeling, imageUri)
+            _snackbarMessage.tryEmit("আপনার পোস্ট প্রকাশ হয়েছে!")
+        }
+    }
+
+    fun toggleLikeSocialPost(postId: String) {
+        viewModelScope.launch { repository.toggleLikeSocialPost(postId) }
+    }
+
+    fun addCommentToSocialPost(postId: String, text: String) {
+        viewModelScope.launch {
+            val author = socialState.value.currentProfile
+            repository.addCommentToSocialPost(postId, author, text)
+        }
+    }
+
+    fun deleteSocialPost(postId: String) {
+        viewModelScope.launch {
+            repository.deleteSocialPost(postId)
+            _snackbarMessage.tryEmit("পোস্টটি মুছে ফেলা হয়েছে")
+        }
+    }
+
+    fun sendSocialMessage(peerId: String, text: String, imageUri: Uri?) {
+        viewModelScope.launch {
+            val senderId = socialState.value.currentProfile.id
+            repository.sendSocialMessage(peerId, senderId, text, imageUri)
+        }
+    }
+
+    fun deleteSocialMessage(messageId: String) {
+        viewModelScope.launch {
+            repository.deleteSocialMessage(messageId)
         }
     }
 

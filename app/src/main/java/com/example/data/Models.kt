@@ -216,3 +216,61 @@ data class CourierBooking(
     val createdAtLabel: String,
     val fromOrderId: String? = null,
 )
+
+enum class PostFeeling(val labelBn: String, val emoji: String) {
+    NONE("অনুভূতি নেই", ""),
+    HAPPY("খুশি", "😊"),
+    GRATEFUL("কৃতজ্ঞ", "🙏"),
+    MORNING("সুন্দর সকাল", "🌅"),
+    BUSY("কাজের ব্যস্ততা", "💼"),
+    NOSTALGIC("মনে পড়ছে", "💚"),
+    PROUD("গর্বিত", "🌟"),
+}
+
+data class SocialProfile(
+    val id: String,
+    val name: String,
+    val villageOrWard: String,
+    val bio: String,
+    val phoneNumber: String = "",
+    val avatarLocalPath: String? = null,
+    val coverLocalPath: String? = null,
+    val isCurrentUser: Boolean = false,
+)
+
+data class SocialComment(
+    val id: String,
+    val authorId: String,
+    val authorName: String,
+    val text: String,
+    val timeLabel: String,
+)
+
+data class SocialPost(
+    val id: String,
+    val authorId: String,
+    val authorName: String,
+    val authorVillage: String,
+    val authorAvatarPath: String? = null,
+    val text: String,
+    val feeling: PostFeeling = PostFeeling.NONE,
+    val localImagePath: String? = null,
+    @param:DrawableRes val fallbackDrawableRes: Int? = null,
+    val likeCount: Int = 0,
+    val likedByMe: Boolean = false,
+    val comments: List<SocialComment> = emptyList(),
+    val timeLabel: String = "এইমাত্র",
+    val isExample: Boolean = false,
+    val createdAtMillis: Long = 0L,
+)
+
+data class SocialMessage(
+    val id: String,
+    val threadPeerId: String,
+    val senderId: String,
+    val text: String,
+    val localImagePath: String? = null,
+    val timeLabel: String = "এইমাত্র",
+    val createdAtMillis: Long = 0L,
+)
+
