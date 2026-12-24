@@ -1,0 +1,6 @@
+{
+  "name": "আমার গ্রাম",
+  "description": "গ্রামের সকল তথ্য, স্থানীয় পণ্য কেনাবেচার মার্কেটপ্লেস এবং জরুরি যোগাযোগের নম্বর",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
