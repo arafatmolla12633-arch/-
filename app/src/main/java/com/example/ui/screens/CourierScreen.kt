@@ -86,6 +86,7 @@ import com.example.ui.viewmodel.CourierUiState
 @Composable
 fun CourierScreen(
     uiState: CourierUiState,
+    isAdminMode: Boolean,
     onSaveProfile: (CourierProfile) -> Unit,
     onSaveRate: (String?, String, String, Int, String) -> Unit,
     onDeleteRate: (String) -> Unit,
@@ -116,12 +117,15 @@ fun CourierScreen(
             item {
                 CourierHeroCard(
                     profile = profile,
+                    isAdminMode = isAdminMode,
                     onEditClick = { showProfileSheet = true },
                     onCall = {
                         if (profile.hotlinePhone.isNotBlank()) {
                             openPhoneDialer(context, profile.hotlinePhone) { onShowMessage(dialerMsg) }
-                        } else {
+                        } else if (isAdminMode) {
                             showProfileSheet = true
+                        } else {
+                            onShowMessage("অ্যাডমিন এখনও হটলাইন নম্বর যুক্ত করেননি")
                         }
                     },
                     onSms = {
@@ -129,8 +133,10 @@ fun CourierScreen(
                             openSmsComposer(context, profile.hotlinePhone, "আসসালামু আলাইকুম, ${profile.serviceName} সম্পর্কে জানতে চাই।") {
                                 onShowMessage(smsMsg)
                             }
-                        } else {
+                        } else if (isAdminMode) {
                             showProfileSheet = true
+                        } else {
+                            onShowMessage("অ্যাডমিন এখনও হটলাইন নম্বর যুক্ত করেননি")
                         }
                     },
                     onCopy = {
@@ -175,11 +181,13 @@ fun CourierScreen(
             item {
                 SectionHeaderRow(
                     title = "কুরিয়ার রেট ও রুট",
-                    actionLabel = "+ রেট যোগ",
-                    onActionClick = {
-                        editingRate = null
-                        showRateSheet = true
-                    },
+                    actionLabel = if (isAdminMode) "+ রেট যোগ" else null,
+                    onActionClick = if (isAdminMode) {
+                        {
+                            editingRate = null
+                            showRateSheet = true
+                        }
+                    } else null,
                 )
             }
 
@@ -196,11 +204,13 @@ fun CourierScreen(
                             Text("${rate.deliveryTime} • ${rate.weightNote}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(formatTakaBengali(rate.feeTaka), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        IconButton(onClick = { editingRate = rate; showRateSheet = true }) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "রেট সম্পাদনা", modifier = Modifier.size(18.dp))
-                        }
-                        IconButton(onClick = { onDeleteRate(rate.id) }) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "রেট মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        if (isAdminMode) {
+                            IconButton(onClick = { editingRate = rate; showRateSheet = true }) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "রেট সম্পাদনা", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = { onDeleteRate(rate.id) }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "রেট মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
@@ -222,6 +232,7 @@ fun CourierScreen(
                 items(uiState.bookings, key = { it.id }) { booking ->
                     CourierBookingCard(
                         booking = booking,
+                        isAdminMode = isAdminMode,
                         onAdvanceStatus = { onAdvanceStatus(booking.id) },
                         onCopyTracking = {
                             copyPhoneToClipboard(context, "Tracking", booking.trackingCode)
@@ -282,6 +293,7 @@ fun CourierScreen(
 @Composable
 private fun CourierHeroCard(
     profile: CourierProfile,
+    isAdminMode: Boolean,
     onEditClick: () -> Unit,
     onCall: () -> Unit,
     onSms: () -> Unit,
@@ -309,20 +321,30 @@ private fun CourierHeroCard(
                         Text(profile.tagline, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
                     }
                 }
-                IconButton(onClick = onEditClick) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "কুরিয়ার তথ্য সম্পাদনা", tint = Color.White)
+                if (isAdminMode) {
+                    IconButton(onClick = onEditClick) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "কুরিয়ার তথ্য সম্পাদনা", tint = Color.White)
+                    }
                 }
             }
 
             if (profile.hotlinePhone.isBlank()) {
-                Button(
-                    onClick = onEditClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary),
-                    shape = CircleShape,
-                ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("আপনার কুরিয়ার নম্বর ও তথ্য যোগ করুন")
+                if (isAdminMode) {
+                    Button(
+                        onClick = onEditClick,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary),
+                        shape = CircleShape,
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("আপনার কুরিয়ার নম্বর ও তথ্য যোগ করুন")
+                    }
+                } else {
+                    Text(
+                        "অ্যাডমিন প্যানেল থেকে হটলাইন নম্বর শীঘ্রই যুক্ত হবে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
                 }
             } else {
                 Text("হটলাইন: ${formatPhoneDisplay(profile.hotlinePhone)}", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
@@ -363,6 +385,7 @@ private fun FeeHighlightBox(title: String, amount: String, bg: Color, fg: Color,
 @Composable
 private fun CourierBookingCard(
     booking: CourierBooking,
+    isAdminMode: Boolean,
     onAdvanceStatus: () -> Unit,
     onCopyTracking: () -> Unit,
     onCallReceiver: () -> Unit,
@@ -384,15 +407,17 @@ private fun CourierBookingCard(
             Text(booking.parcelDetails, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("প্রেরক: ${booking.senderName} (${booking.senderPhone})\nপ্রাপক: ${booking.receiverName} (${booking.receiverPhone}) • ${booking.receiverAddress}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("COD: ${formatTakaBengali(booking.codAmountTaka)} • চার্জ: ${formatTakaBengali(booking.deliveryFeeTaka)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = onAdvanceStatus, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
-                    Text("পরবর্তী অবস্থা")
-                }
-                IconButton(onClick = onCallReceiver) {
-                    Icon(Icons.Filled.Call, contentDescription = "প্রাপককে কল", tint = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "বুকিং মুছুন", tint = MaterialTheme.colorScheme.error)
+            if (isAdminMode) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = onAdvanceStatus, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                        Text("পরবর্তী অবস্থা")
+                    }
+                    IconButton(onClick = onCallReceiver) {
+                        Icon(Icons.Filled.Call, contentDescription = "প্রাপককে কল", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "বুকিং মুছুন", tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }

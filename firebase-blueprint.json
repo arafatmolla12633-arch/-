@@ -1,0 +1,346 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator UID marker.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Clients submit FieldValue.serverTimestamp()." }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public member profile (strictly 1 per authenticated UID).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "villageOrWard": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarBase64": { "type": "string" },
+        "coverBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "villageOrWard", "bio", "createdAt", "updatedAt"]
+    },
+    "PrivateUserInfo": {
+      "title": "PrivateUserInfo",
+      "description": "Owner-only PII and preferences (phone number, saved favorite contact IDs).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "favoriteContactIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "updatedAt"]
+    },
+    "UnionProfile": {
+      "title": "UnionProfile",
+      "description": "Core metadata for 7no Dhalua Union (admin write only).",
+      "type": "object",
+      "properties": {
+        "unionName": { "type": "string" },
+        "locationSubtitle": { "type": "string" },
+        "totalPopulation": { "type": "string" },
+        "maleFemaleBreakdown": { "type": "string" },
+        "totalFamilies": { "type": "string" },
+        "areaInfo": { "type": "string" },
+        "wardsVillagesMouzas": { "type": "string" },
+        "literacyRate": { "type": "string" },
+        "establishedYear": { "type": "string" },
+        "transportInfo": { "type": "string" },
+        "healthNote": { "type": "string" },
+        "dataSource": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["unionName", "updatedAt"]
+    },
+    "VillageEntry": {
+      "title": "VillageEntry",
+      "description": "Village population entry (admin write only).",
+      "type": "object",
+      "properties": {
+        "serial": { "type": "integer" },
+        "name": { "type": "string" },
+        "male": { "type": "string" },
+        "female": { "type": "string" },
+        "total": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serial", "name", "male", "female", "total", "updatedAt"]
+    },
+    "VillagePlace": {
+      "title": "VillagePlace",
+      "description": "Local institution, school, mosque, market or shelter (admin write only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "address": { "type": "string" },
+        "hours": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "isExamplePhone": { "type": "boolean" },
+        "isCustom": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "updatedAt"]
+    },
+    "VillageNotice": {
+      "title": "VillageNotice",
+      "description": "Official union announcement (admin write only).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "tag": { "type": "string" },
+        "urgent": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "dateLabel", "tag", "urgent", "updatedAt"]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "Representative, official, or emergency hotline (admin write only).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "roleOrSubtitle": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "category": { "type": "string" },
+        "location": { "type": "string" },
+        "availability": { "type": "string" },
+        "nationalVerified": { "type": "boolean" },
+        "custom": { "type": "boolean" },
+        "exampleLocal": { "type": "boolean" },
+        "noteOnly": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phoneNumber", "category", "updatedAt"]
+    },
+    "CourierProfile": {
+      "title": "CourierProfile",
+      "description": "Fast Market Courier Service configuration (admin write only).",
+      "type": "object",
+      "properties": {
+        "serviceName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "hotlinePhone": { "type": "string" },
+        "secondaryPhone": { "type": "string" },
+        "officeAddress": { "type": "string" },
+        "serviceHours": { "type": "string" },
+        "insideUnionFee": { "type": "integer" },
+        "outsideUnionFee": { "type": "integer" },
+        "note": { "type": "string" },
+        "configuredByUser": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serviceName", "insideUnionFee", "outsideUnionFee", "updatedAt"]
+    },
+    "CourierRate": {
+      "title": "CourierRate",
+      "description": "Fast Market Courier route rate (admin write only).",
+      "type": "object",
+      "properties": {
+        "routeName": { "type": "string" },
+        "deliveryTime": { "type": "string" },
+        "feeTaka": { "type": "integer" },
+        "weightNote": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["routeName", "feeTaka", "updatedAt"]
+    },
+    "CourierBooking": {
+      "title": "CourierBooking",
+      "description": "Parcel booking created by a user or order checkout; admin advances status.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string" },
+        "trackingCode": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderPhone": { "type": "string" },
+        "senderAddress": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "receiverPhone": { "type": "string" },
+        "receiverAddress": { "type": "string" },
+        "parcelDetails": { "type": "string" },
+        "weightText": { "type": "string" },
+        "codAmountTaka": { "type": "integer" },
+        "deliveryFeeTaka": { "type": "integer" },
+        "note": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAtLabel": { "type": "string" },
+        "fromOrderId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "trackingCode", "senderName", "receiverName", "status", "createdAt", "updatedAt"]
+    },
+    "ShopStall": {
+      "title": "ShopStall",
+      "description": "Online shop or stall in Marketplace.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "category": { "type": "string" },
+        "marketLocation": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "description": { "type": "string" },
+        "openHours": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "ownerName", "category", "createdAt", "updatedAt"]
+    },
+    "ProductListing": {
+      "title": "ProductListing",
+      "description": "Marketplace product listing.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priceTaka": { "type": "integer" },
+        "unit": { "type": "string" },
+        "category": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "sellerLocation": { "type": "string" },
+        "postedLabel": { "type": "string" },
+        "shopId": { "type": "string" },
+        "shopName": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "sold": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "title", "priceTaka", "category", "sellerName", "sold", "createdAt", "updatedAt"]
+    },
+    "MarketplaceOrder": {
+      "title": "MarketplaceOrder",
+      "description": "Order placed between buyer and seller.",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "productId": { "type": "string" },
+        "productTitle": { "type": "string" },
+        "shopName": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "unitPriceTaka": { "type": "integer" },
+        "quantity": { "type": "integer" },
+        "deliveryFeeTaka": { "type": "integer" },
+        "totalTaka": { "type": "integer" },
+        "useFastCourier": { "type": "boolean" },
+        "buyerName": { "type": "string" },
+        "buyerPhone": { "type": "string" },
+        "deliveryAddress": { "type": "string" },
+        "note": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAtLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerUid", "sellerUid", "productId", "productTitle", "totalTaka", "quantity", "status", "createdAt", "updatedAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Community post with optional photo and feeling.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorVillage": { "type": "string" },
+        "authorAvatarBase64": { "type": "string" },
+        "text": { "type": "string" },
+        "feeling": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "likeCount": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "timeLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "text", "feeling", "likeCount", "commentCount", "createdAt", "updatedAt"]
+    },
+    "SocialComment": {
+      "title": "SocialComment",
+      "description": "Comment on a community post.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "text": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "text", "createdAt"]
+    },
+    "SocialLike": {
+      "title": "SocialLike",
+      "description": "Like marker keyed by liker UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Two-party real-time conversation thread.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "memberNames": { "type": "object" },
+        "lastMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time chat message inside a thread (memberUids denormalized).",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "senderUid", "senderName", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Admin role records." },
+    "/public_profiles/{userId}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public non-PII single user profile per UID." },
+    "/users/{userId}/private/{docId}": { "schema": { "$ref": "#/entities/PrivateUserInfo" }, "description": "Private owner-only user info." },
+    "/union_config/profile": { "schema": { "$ref": "#/entities/UnionProfile" }, "description": "Union core info." },
+    "/union_config/courier_profile": { "schema": { "$ref": "#/entities/CourierProfile" }, "description": "Fast Market Courier settings." },
+    "/villages/{villageId}": { "schema": { "$ref": "#/entities/VillageEntry" }, "description": "31 villages list." },
+    "/places/{placeId}": { "schema": { "$ref": "#/entities/VillagePlace" }, "description": "Local institutions & places." },
+    "/notices/{noticeId}": { "schema": { "$ref": "#/entities/VillageNotice" }, "description": "Official union notices." },
+    "/emergency_contacts/{contactId}": { "schema": { "$ref": "#/entities/EmergencyContact" }, "description": "Emergency & representative contacts." },
+    "/courier_rates/{rateId}": { "schema": { "$ref": "#/entities/CourierRate" }, "description": "Courier rate table." },
+    "/courier_bookings/{bookingId}": { "schema": { "$ref": "#/entities/CourierBooking" }, "description": "Parcel bookings." },
+    "/shops/{shopId}": { "schema": { "$ref": "#/entities/ShopStall" }, "description": "Online shops/stalls." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/ProductListing" }, "description": "Marketplace products." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/MarketplaceOrder" }, "description": "Marketplace orders." },
+    "/social_posts/{postId}": { "schema": { "$ref": "#/entities/SocialPost" }, "description": "Social community posts." },
+    "/social_posts/{postId}/comments/{commentId}": { "schema": { "$ref": "#/entities/SocialComment" }, "description": "Post comments." },
+    "/social_posts/{postId}/likes/{likerUid}": { "schema": { "$ref": "#/entities/SocialLike" }, "description": "Post likes." },
+    "/chat_threads/{threadId}": { "schema": { "$ref": "#/entities/ChatThread" }, "description": "1-to-1 chat threads." },
+    "/chat_threads/{threadId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Messages inside thread." }
+  }
+}

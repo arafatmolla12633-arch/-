@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
 
 class AmarGramRepository(private val context: Context) {
@@ -112,8 +114,12 @@ class AmarGramRepository(private val context: Context) {
 
         _courierBookings.value = loadList(KEY_COURIER_BOOKINGS, ::decodeCourierBooking)
 
-        _socialProfiles.value = loadList(KEY_SOCIAL_PROFILES, ::decodeSocialProfile)
+        val loadedProfiles = loadList(KEY_SOCIAL_PROFILES, ::decodeSocialProfile)
             .ifEmpty { DefaultVillageData.defaultSocialProfiles }
+        val singleProfile = (loadedProfiles.firstOrNull { it.isCurrentUser } ?: loadedProfiles.first())
+            .copy(isCurrentUser = true)
+        _socialProfiles.value = listOf(singleProfile)
+        _hasAdminPin.value = !prefs.getString(KEY_ADMIN_PIN_HASH, null).isNullOrBlank()
 
         _socialPosts.value = if (prefs.contains(KEY_SOCIAL_POSTS)) {
             loadList(KEY_SOCIAL_POSTS, ::decodeSocialPost)
@@ -122,6 +128,34 @@ class AmarGramRepository(private val context: Context) {
         }
 
         _socialMessages.value = loadList(KEY_SOCIAL_MESSAGES, ::decodeSocialMessage)
+    }
+
+    private val _hasAdminPin = MutableStateFlow(false)
+    val hasAdminPin: StateFlow<Boolean> = _hasAdminPin.asStateFlow()
+
+    fun setAdminPin(rawPin: String): Boolean {
+        val clean = rawPin.trim()
+        if (clean.length !in 4..8 || !clean.all { it.isDigit() }) return false
+        val saltBytes = ByteArray(16).apply { SecureRandom().nextBytes(this) }
+        val saltHex = saltBytes.joinToString("") { "%02x".format(it) }
+        val hashHex = sha256Hex("$saltHex:$clean")
+        prefs.edit()
+            .putString(KEY_ADMIN_PIN_SALT, saltHex)
+            .putString(KEY_ADMIN_PIN_HASH, hashHex)
+            .apply()
+        _hasAdminPin.value = true
+        return true
+    }
+
+    fun verifyAdminPin(rawPin: String): Boolean {
+        val saltHex = prefs.getString(KEY_ADMIN_PIN_SALT, null) ?: return false
+        val savedHash = prefs.getString(KEY_ADMIN_PIN_HASH, null) ?: return false
+        return sha256Hex("$saltHex:${rawPin.trim()}") == savedHash
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     // Union Profile & Directory CRUD
@@ -472,25 +506,21 @@ class AmarGramRepository(private val context: Context) {
         coverUri: Uri?,
         setAsCurrent: Boolean,
     ): SocialProfile = withContext(Dispatchers.IO) {
-        val existing = existingId?.let { id -> _socialProfiles.value.firstOrNull { it.id == id } }
+        val existing = _socialProfiles.value.firstOrNull()
+        val profileId = existing?.id ?: "me_default"
         val newAvatar = avatarUri?.let { persistImage(it, "avatar") } ?: existing?.avatarLocalPath
         val newCover = coverUri?.let { persistImage(it, "cover") } ?: existing?.coverLocalPath
         val profile = SocialProfile(
-            id = existingId ?: "prof_${UUID.randomUUID()}",
+            id = profileId,
             name = name.trim().ifBlank { "ইউনিয়ন সদস্য" },
             villageOrWard = villageOrWard.trim().ifBlank { "৭নং ঢলুয়া ইউনিয়ন" },
             bio = bio.trim(),
             phoneNumber = phoneNumber.trim(),
             avatarLocalPath = newAvatar,
             coverLocalPath = newCover,
-            isCurrentUser = setAsCurrent || existing?.isCurrentUser == true,
+            isCurrentUser = true,
         )
-        val baseList = upsertInList(_socialProfiles.value, profile, addToTop = false) { it.id == profile.id }
-        val updated = if (setAsCurrent) {
-            baseList.map { it.copy(isCurrentUser = it.id == profile.id) }
-        } else {
-            baseList
-        }
+        val updated = listOf(profile)
         _socialProfiles.value = updated
         saveList(KEY_SOCIAL_PROFILES, updated, ::encodeSocialProfile)
 
@@ -1066,5 +1096,7 @@ class AmarGramRepository(private val context: Context) {
         private const val KEY_SOCIAL_PROFILES = "social_profiles"
         private const val KEY_SOCIAL_POSTS = "social_posts"
         private const val KEY_SOCIAL_MESSAGES = "social_messages"
+        private const val KEY_ADMIN_PIN_SALT = "admin_pin_salt"
+        private const val KEY_ADMIN_PIN_HASH = "admin_pin_hash"
     }
 }

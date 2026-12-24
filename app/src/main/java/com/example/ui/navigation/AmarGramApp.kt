@@ -1,5 +1,6 @@
 package com.example.ui.navigation
 
+import android.app.Application
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,19 +37,27 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -56,6 +65,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.EmergencyCategory
+import com.example.data.performSignOut
+import com.example.ui.screens.AdminPanelScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CourierScreen
 import com.example.ui.screens.EmergencyScreen
 import com.example.ui.screens.HomeScreen
@@ -64,6 +76,9 @@ import com.example.ui.screens.SocialScreen
 import com.example.ui.screens.VillageInfoScreen
 import com.example.ui.theme.LocalAmarGramColors
 import com.example.ui.viewmodel.AmarGramViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 
 const val ROUTE_HOME = "home"
 const val ROUTE_EMERGENCY = "emergency"
@@ -71,6 +86,7 @@ const val ROUTE_MARKETPLACE = "marketplace"
 const val ROUTE_COURIER = "courier"
 const val ROUTE_VILLAGE_INFO = "village_info"
 const val ROUTE_SOCIAL = "social"
+const val ROUTE_ADMIN = "admin"
 
 enum class AmarGramDestination(
     val route: String,
@@ -87,7 +103,51 @@ enum class AmarGramDestination(
 }
 
 @Composable
-fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
+fun AmarGramApp() {
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+    } else {
+        val uid = user.uid
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val credentialManager = remember(context) { CredentialManager.create(context) }
+
+        key(uid) {
+            val vm: AmarGramViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        AmarGramViewModel(context.applicationContext as Application, uid)
+                    }
+                }
+            )
+            AmarGramMainContent(
+                viewModel = vm,
+                onSignOut = {
+                    performSignOut(credentialManager, scope) {
+                        currentUser = null
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmarGramMainContent(
+    viewModel: AmarGramViewModel,
+    onSignOut: () -> Unit,
+) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -98,9 +158,11 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
     val villageInfoState by viewModel.villageInfoState.collectAsStateWithLifecycle()
     val courierState by viewModel.courierState.collectAsStateWithLifecycle()
     val socialState by viewModel.socialState.collectAsStateWithLifecycle()
+    val isAdminMode by viewModel.isAdminMode.collectAsStateWithLifecycle()
+    val isSeeding by viewModel.isSeeding.collectAsStateWithLifecycle()
 
     var pendingMarketProductId by remember { mutableStateOf<String?>(null) }
-    var pendingSocialTab by remember { mutableStateOf(0) }
+    var pendingSocialTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         viewModel.snackbarMessage.collect { msg -> snackbarHostState.showSnackbar(msg) }
@@ -125,7 +187,7 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useNavigationRail && currentRoute != ROUTE_SOCIAL) {
+                if (!useNavigationRail && currentRoute != ROUTE_SOCIAL && currentRoute != ROUTE_ADMIN) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                         tonalElevation = 3.dp,
@@ -184,6 +246,7 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                             HomeScreen(
                                 villageState = villageInfoState,
                                 featuredProducts = marketplaceState.allListings,
+                                isAdminMode = isAdminMode,
                                 onOpenEmergency = { category ->
                                     viewModel.selectEmergencyCategory(category ?: EmergencyCategory.ALL)
                                     navigateTo(ROUTE_EMERGENCY)
@@ -198,6 +261,9 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                                     pendingSocialTab = tab
                                     navController.navigate(ROUTE_SOCIAL) { launchSingleTop = true }
                                 },
+                                onOpenAdmin = {
+                                    navController.navigate(ROUTE_ADMIN) { launchSingleTop = true }
+                                },
                                 onSaveNotice = viewModel::saveNotice,
                                 onDeleteNotice = viewModel::deleteNotice,
                                 onShowMessage = viewModel::showMessage,
@@ -206,6 +272,7 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                         composable(ROUTE_EMERGENCY) {
                             EmergencyScreen(
                                 uiState = emergencyState,
+                                isAdminMode = isAdminMode,
                                 onSelectCategory = viewModel::selectEmergencyCategory,
                                 onQueryChange = viewModel::updateEmergencyQuery,
                                 onToggleFavoritesOnly = viewModel::toggleShowFavoritesOnly,
@@ -238,6 +305,7 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                         composable(ROUTE_COURIER) {
                             CourierScreen(
                                 uiState = courierState,
+                                isAdminMode = isAdminMode,
                                 onSaveProfile = viewModel::saveCourierProfile,
                                 onSaveRate = viewModel::saveCourierRate,
                                 onDeleteRate = viewModel::deleteCourierRate,
@@ -250,6 +318,7 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                         composable(ROUTE_VILLAGE_INFO) {
                             VillageInfoScreen(
                                 uiState = villageInfoState,
+                                isAdminMode = isAdminMode,
                                 onSelectCategory = viewModel::selectVillageCategory,
                                 onQueryChange = viewModel::updateVillageQuery,
                                 onVillagePopQueryChange = viewModel::updateVillagePopQuery,
@@ -264,18 +333,47 @@ fun AmarGramApp(viewModel: AmarGramViewModel = viewModel()) {
                         composable(ROUTE_SOCIAL) {
                             SocialScreen(
                                 uiState = socialState,
+                                isAdminMode = isAdminMode,
+                                unionContacts = emergencyState.contacts.filter { it.category == EmergencyCategory.REPRESENTATIVE },
                                 initialTab = pendingSocialTab,
                                 onNavigateBack = { navController.popBackStack() },
                                 onSaveProfile = viewModel::saveSocialProfile,
-                                onSwitchProfile = viewModel::switchSocialProfile,
-                                onDeleteProfile = viewModel::deleteSocialProfile,
                                 onAddPost = viewModel::addSocialPost,
                                 onToggleLike = viewModel::toggleLikeSocialPost,
+                                onOpenPostComments = viewModel::openPostComments,
                                 onAddComment = viewModel::addCommentToSocialPost,
                                 onDeletePost = viewModel::deleteSocialPost,
-                                onSendMessage = viewModel::sendSocialMessage,
-                                onDeleteMessage = viewModel::deleteSocialMessage,
+                                onOpenChatWith = viewModel::openChatWith,
+                                onSendChatMessage = viewModel::sendChatMessage,
+                                onSignOut = onSignOut,
                                 onShowMessage = viewModel::showMessage,
+                            )
+                        }
+                        composable(ROUTE_ADMIN) {
+                            AdminPanelScreen(
+                                isAdminMode = isAdminMode,
+                                currentUserEmail = viewModel.currentUserEmail,
+                                isSeeding = isSeeding,
+                                noticesCount = villageInfoState.notices.size,
+                                emergencyCount = emergencyState.totalCount,
+                                villagesCount = villageInfoState.villagePopulations.size,
+                                placesCount = villageInfoState.allPlaces.size,
+                                shopsCount = marketplaceState.allShops.size,
+                                productsCount = marketplaceState.totalCount,
+                                bookingsCount = courierState.bookings.size,
+                                postsCount = socialState.posts.size,
+                                onSeedDefaults = viewModel::seedDefaultsToCloud,
+                                onSignOut = onSignOut,
+                                onOpenHomeNotices = { navigateTo(ROUTE_HOME) },
+                                onOpenEmergency = { navigateTo(ROUTE_EMERGENCY) },
+                                onOpenVillageInfo = { navigateTo(ROUTE_VILLAGE_INFO) },
+                                onOpenCourier = { navigateTo(ROUTE_COURIER) },
+                                onOpenMarketplace = { navigateTo(ROUTE_MARKETPLACE) },
+                                onOpenSocial = {
+                                    pendingSocialTab = 0
+                                    navController.navigate(ROUTE_SOCIAL) { launchSingleTop = true }
+                                },
+                                onBack = { navController.popBackStack() },
                             )
                         }
                     }

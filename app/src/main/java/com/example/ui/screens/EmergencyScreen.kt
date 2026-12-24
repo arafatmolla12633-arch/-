@@ -98,6 +98,7 @@ import com.example.ui.viewmodel.EmergencyUiState
 @Composable
 fun EmergencyScreen(
     uiState: EmergencyUiState,
+    isAdminMode: Boolean,
     onSelectCategory: (EmergencyCategory) -> Unit,
     onQueryChange: (String) -> Unit,
     onToggleFavoritesOnly: () -> Unit,
@@ -234,7 +235,11 @@ fun EmergencyScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "৭নং ঢলুয়া ইউনিয়নের সকল জনপ্রতিনিধি ও সরকারি হটলাইন যুক্ত আছে। যেকোনো নম্বর পেন্সিল আইকনে ট্যাপ করে বদলাতে অথবা + নতুন নম্বর যোগ করতে পারবেন।",
+                            text = if (isAdminMode) {
+                                "অ্যাডমিন মোড চালু: পেন্সিল আইকনে ট্যাপ করে যেকোনো নম্বর বদলাতে অথবা + নতুন নম্বর যোগ করতে পারবেন।"
+                            } else {
+                                "৭নং ঢলুয়া ইউনিয়নের সকল জনপ্রতিনিধি ও সরকারি হটলাইন যুক্ত আছে। যেকোনো নম্বর কল ও সেভ করতে পারবেন (সম্পাদনা শুধুমাত্র অ্যাডমিন)।"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -267,6 +272,7 @@ fun EmergencyScreen(
                     items(list, key = { it.id }) { contact ->
                         EmergencyContactCard(
                             contact = contact,
+                            isAdminMode = isAdminMode,
                             isFavorite = uiState.favoriteIds.contains(contact.id),
                             onCall = { callAction(contact.phoneNumber) },
                             onCopy = {
@@ -287,6 +293,7 @@ fun EmergencyScreen(
                 items(uiState.contacts, key = { it.id }) { contact ->
                     EmergencyContactCard(
                         contact = contact,
+                        isAdminMode = isAdminMode,
                         isFavorite = uiState.favoriteIds.contains(contact.id),
                         onCall = { callAction(contact.phoneNumber) },
                         onCopy = {
@@ -305,20 +312,22 @@ fun EmergencyScreen(
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = {
-                editingContact = null
-                showEditorSheet = true
-            },
-            icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-            text = { Text("নতুন নম্বর") },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 16.dp)
-                .testTag("add_emergency_contact_fab"),
-        )
+        if (isAdminMode) {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    editingContact = null
+                    showEditorSheet = true
+                },
+                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                text = { Text("নতুন নম্বর") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp)
+                    .testTag("add_emergency_contact_fab"),
+            )
+        }
     }
 
     if (showEditorSheet) {
@@ -483,6 +492,7 @@ private fun CategorySectionHeader(category: EmergencyCategory, count: Int, modif
 @Composable
 private fun EmergencyContactCard(
     contact: EmergencyContact,
+    isAdminMode: Boolean,
     isFavorite: Boolean,
     onCall: () -> Unit,
     onCopy: () -> Unit,
@@ -568,12 +578,14 @@ private fun EmergencyContactCard(
                     IconButton(onClick = onCopy) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.cd_copy_number), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.cd_edit_contact), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    }
-                    if (!contact.isNationalVerified) {
-                        IconButton(onClick = onDelete) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.cd_delete_contact), tint = extraColors.emergency, modifier = Modifier.size(20.dp))
+                    if (isAdminMode) {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.cd_edit_contact), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        }
+                        if (!contact.isNationalVerified) {
+                            IconButton(onClick = onDelete) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.cd_delete_contact), tint = extraColors.emergency, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.width(4.dp))

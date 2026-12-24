@@ -447,14 +447,11 @@ fun EditSocialProfileSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("এটি আমার সক্রিয় প্রোফাইল হিসেবে রাখুন", style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = setAsCurrent, onCheckedChange = { setAsCurrent = it })
-            }
+            Text(
+                text = "প্রতিটি মোবাইল থেকে শুধুমাত্র ১টি প্রোফাইল পরিচালনা করা যাবে।",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             AnimatedVisibility(visible = errorMsg != null) {
                 Text(errorMsg.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

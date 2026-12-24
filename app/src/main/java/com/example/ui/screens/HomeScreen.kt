@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -84,11 +85,13 @@ import com.example.ui.viewmodel.VillageInfoUiState
 fun HomeScreen(
     villageState: VillageInfoUiState,
     featuredProducts: List<ProductListing>,
+    isAdminMode: Boolean,
     onOpenEmergency: (EmergencyCategory?) -> Unit,
     onOpenMarketplace: (String?) -> Unit,
     onOpenCourier: () -> Unit,
     onOpenVillageInfo: () -> Unit,
     onOpenSocial: (Int) -> Unit,
+    onOpenAdmin: () -> Unit,
     onSaveNotice: (String?, String, String, String, String, Boolean) -> Unit,
     onDeleteNotice: (String) -> Unit,
     onShowMessage: (String) -> Unit,
@@ -230,18 +233,57 @@ fun HomeScreen(
             Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeaderRow(
                     title = "ইউনিয়ন নোটিশ বোর্ড",
-                    actionLabel = "+ নোটিশ যোগ",
-                    onActionClick = {
-                        editingNotice = null
-                        showNoticeSheet = true
-                    },
+                    actionLabel = if (isAdminMode) "+ নোটিশ যোগ" else null,
+                    onActionClick = if (isAdminMode) {
+                        {
+                            editingNotice = null
+                            showNoticeSheet = true
+                        }
+                    } else null,
                 )
                 villageState.notices.forEach { notice ->
                     NoticeCard(
                         notice = notice,
+                        isAdminMode = isAdminMode,
                         onEdit = { editingNotice = notice; showNoticeSheet = true },
                         onDelete = { onDeleteNotice(notice.id) },
                     )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                onClick = onOpenAdmin,
+                shape = RoundedCornerShape(16.dp),
+                color = if (isAdminMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home_admin_panel_btn"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isAdminMode) "অ্যাডমিন প্যানেল (চালু আছে)" else "অ্যাডমিন প্যানেল",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (isAdminMode) "তথ্য সম্পাদনা ও লক করতে ট্যাপ করুন" else "শুধুমাত্র অ্যাডমিন পিন দিয়ে তথ্য পরিবর্তন",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -439,7 +481,7 @@ private fun CategoryShortcutChip(label: String, icon: ImageVector, color: Color,
 }
 
 @Composable
-private fun NoticeCard(notice: VillageNotice, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun NoticeCard(notice: VillageNotice, isAdminMode: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
     val extraColors = LocalAmarGramColors.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -457,11 +499,13 @@ private fun NoticeCard(notice: VillageNotice, onEdit: () -> Unit, onDelete: () -
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(notice.dateLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "নোটিশ সম্পাদনা", modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "নোটিশ মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                if (isAdminMode) {
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Outlined.Edit, contentDescription = "নোটিশ সম্পাদনা", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "নোটিশ মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
             Text(notice.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

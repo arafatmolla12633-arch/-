@@ -76,6 +76,7 @@ data class ShopStall(
     @param:DrawableRes val fallbackDrawableRes: Int? = null,
     val isExample: Boolean = false,
     val createdAtMillis: Long = 0L,
+    val ownerUid: String = "",
 )
 
 enum class ProductCategory(val labelBn: String) {
@@ -108,6 +109,7 @@ data class ProductListing(
     val isUserPosted: Boolean = false,
     val isSold: Boolean = false,
     val createdAtMillis: Long = 0L,
+    val ownerUid: String = "",
 )
 
 data class MarketplaceOrder(

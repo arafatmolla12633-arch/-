@@ -85,6 +85,7 @@ import com.example.ui.viewmodel.VillageInfoUiState
 @Composable
 fun VillageInfoScreen(
     uiState: VillageInfoUiState,
+    isAdminMode: Boolean,
     onSelectCategory: (VillageCategory) -> Unit,
     onQueryChange: (String) -> Unit,
     onVillagePopQueryChange: (String) -> Unit,
@@ -144,6 +145,7 @@ fun VillageInfoScreen(
                         items(uiState.places, key = { it.id }) { place ->
                             VillagePlaceCard(
                                 place = place,
+                                isAdminMode = isAdminMode,
                                 onCall = { openPhoneDialer(context, it) { onShowMessage(dialerUnavailableMsg) } },
                                 onEdit = { editingPlace = place; showPlaceSheet = true },
                                 onDelete = { onDeletePlace(place.id) },
@@ -171,19 +173,31 @@ fun VillageInfoScreen(
                         }
                     }
                     items(uiState.villagePopulations, key = { it.id }) { v ->
-                        Surface(
-                            onClick = { editingVillage = v; showVillageSheet = true },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
+                        val rowContent: @Composable () -> Unit = {
                             Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${v.serial}. ${v.name}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1.6f))
                                 Text(v.male, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.7f))
                                 Text(v.female, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.7f))
                                 Text(v.total, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.8f))
                             }
+                        }
+                        if (isAdminMode) {
+                            Surface(
+                                onClick = { editingVillage = v; showVillageSheet = true },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth(),
+                                content = rowContent,
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth(),
+                                content = rowContent,
+                            )
                         }
                     }
                 }
@@ -199,8 +213,10 @@ fun VillageInfoScreen(
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(p.unionName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { showProfileSheet = true }) {
-                                        Icon(Icons.Outlined.Edit, contentDescription = "তথ্য সম্পাদনা", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    if (isAdminMode) {
+                                        IconButton(onClick = { showProfileSheet = true }) {
+                                            Icon(Icons.Outlined.Edit, contentDescription = "তথ্য সম্পাদনা", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        }
                                     }
                                 }
                                 Text(p.locationSubtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f))
@@ -211,7 +227,11 @@ fun VillageInfoScreen(
                         val p = uiState.profile
                         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SectionHeaderRow("মৌলিক পরিসংখ্যান", "সম্পাদনা", { showProfileSheet = true })
+                                SectionHeaderRow(
+                                    "মৌলিক পরিসংখ্যান",
+                                    if (isAdminMode) "সম্পাদনা" else null,
+                                    if (isAdminMode) ({ showProfileSheet = true }) else null,
+                                )
                                 InfoPairRow("মোট জনসংখ্যা", "${p.totalPopulation} (${p.maleFemaleBreakdown})")
                                 InfoPairRow("মোট পরিবার / খানা", p.totalFamilies)
                                 InfoPairRow("আয়তন ও জনঘনত্ব", p.areaInfo)
@@ -228,28 +248,30 @@ fun VillageInfoScreen(
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = {
-                when (selectedTab) {
-                    0 -> { editingPlace = null; showPlaceSheet = true }
-                    1 -> { editingVillage = null; showVillageSheet = true }
-                    else -> showProfileSheet = true
-                }
-            },
-            icon = { Icon(if (selectedTab == 2) Icons.Outlined.Edit else Icons.Filled.Add, contentDescription = null) },
-            text = {
-                Text(
+        if (isAdminMode) {
+            ExtendedFloatingActionButton(
+                onClick = {
                     when (selectedTab) {
-                        0 -> "প্রতিষ্ঠান যোগ"
-                        1 -> "গ্রাম যোগ"
-                        else -> "তথ্য সম্পাদনা"
+                        0 -> { editingPlace = null; showPlaceSheet = true }
+                        1 -> { editingVillage = null; showVillageSheet = true }
+                        else -> showProfileSheet = true
                     }
-                )
-            },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
-        )
+                },
+                icon = { Icon(if (selectedTab == 2) Icons.Outlined.Edit else Icons.Filled.Add, contentDescription = null) },
+                text = {
+                    Text(
+                        when (selectedTab) {
+                            0 -> "প্রতিষ্ঠান যোগ"
+                            1 -> "গ্রাম যোগ"
+                            else -> "তথ্য সম্পাদনা"
+                        }
+                    )
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+            )
+        }
     }
 
     if (showPlaceSheet) {
@@ -287,7 +309,7 @@ private fun InfoPairRow(label: String, value: String) {
 }
 
 @Composable
-private fun VillagePlaceCard(place: VillagePlace, onCall: (String) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun VillagePlaceCard(place: VillagePlace, isAdminMode: Boolean, onCall: (String) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -304,8 +326,10 @@ private fun VillagePlaceCard(place: VillagePlace, onCall: (String) -> Unit, onEd
                     Text(place.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     InlineBadge(place.category.labelBn, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "সম্পাদনা", modifier = Modifier.size(18.dp)) }
-                IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) }
+                if (isAdminMode) {
+                    IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, contentDescription = "সম্পাদনা", modifier = Modifier.size(18.dp)) }
+                    IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "মুছুন", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) }
+                }
             }
             Text(place.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

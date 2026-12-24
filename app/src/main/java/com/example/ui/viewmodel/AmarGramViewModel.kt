@@ -2,21 +2,24 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.AmarGramRepository
+import com.example.data.CloudChatThread
+import com.example.data.CloudSyncRepository
 import com.example.data.CourierBooking
+import com.example.data.CourierBookingStatus
 import com.example.data.CourierProfile
 import com.example.data.CourierRate
 import com.example.data.DefaultVillageData
 import com.example.data.EmergencyCategory
 import com.example.data.EmergencyContact
 import com.example.data.MarketplaceOrder
+import com.example.data.PostFeeling
 import com.example.data.ProductCategory
 import com.example.data.ProductListing
-import com.example.data.PostFeeling
 import com.example.data.ShopCategory
 import com.example.data.ShopStall
+import com.example.data.SocialComment
 import com.example.data.SocialMessage
 import com.example.data.SocialPost
 import com.example.data.SocialProfile
@@ -26,13 +29,23 @@ import com.example.data.VillageNotice
 import com.example.data.VillagePlace
 import com.example.data.VillagePopulationEntry
 import com.example.data.VillageStat
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -80,15 +93,29 @@ data class CourierUiState(
 )
 
 data class SocialUiState(
-    val profiles: List<SocialProfile> = DefaultVillageData.defaultSocialProfiles,
-    val currentProfile: SocialProfile = DefaultVillageData.defaultSocialProfiles.first(),
-    val posts: List<SocialPost> = DefaultVillageData.defaultSocialPosts,
-    val messages: List<SocialMessage> = emptyList(),
+    val profiles: List<SocialProfile> = emptyList(),
+    val currentProfile: SocialProfile = SocialProfile(
+        id = "",
+        name = "ইউনিয়ন সদস্য",
+        villageOrWard = "৭নং ঢলুয়া ইউনিয়ন",
+        bio = "",
+        isCurrentUser = true,
+    ),
+    val posts: List<SocialPost> = emptyList(),
+    val chatThreads: List<CloudChatThread> = emptyList(),
+    val activeChatPeerUid: String? = null,
+    val activeChatMessages: List<SocialMessage> = emptyList(),
+    val activeComments: List<SocialComment> = emptyList(),
+    val activeCommentPostId: String? = null,
 )
 
-class AmarGramViewModel(application: Application) : AndroidViewModel(application) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class AmarGramViewModel(
+    application: Application,
+    val currentUserId: String,
+) : ViewModel() {
 
-    private val repository = AmarGramRepository(application.applicationContext)
+    private val cloud = CloudSyncRepository(application.applicationContext)
 
     private val _emergencyCategory = MutableStateFlow(EmergencyCategory.ALL)
     private val _emergencyQuery = MutableStateFlow("")
@@ -103,20 +130,84 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     private val _villageQuery = MutableStateFlow("")
     private val _villagePopQuery = MutableStateFlow("")
 
-    private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val _activeCommentPostId = MutableStateFlow<String?>(null)
+    private val _activeChatPeerUid = MutableStateFlow<String?>(null)
+
+    private val _snackbarMessage = MutableSharedFlow<String>(extraBufferCapacity = 2)
     val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
 
+    val currentUserEmail: String = Firebase.auth.currentUser?.email.orEmpty()
+
+    private fun <T> Flow<T>.safeCloud(fallback: T): Flow<T> =
+        this.catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            emit(fallback)
+        }
+
+    val isAdminMode: StateFlow<Boolean> = cloud.observeIsAdmin()
+        .safeCloud(cloud.isCurrentUserEmailAdmin())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), cloud.isCurrentUserEmailAdmin())
+
+    private val _isSeeding = MutableStateFlow(false)
+    val isSeeding: StateFlow<Boolean> = _isSeeding.asStateFlow()
+
+    private val unionProfileFlow = cloud.observeUnionProfile().safeCloud(null)
+    private val villagesFlow = cloud.observeVillages().safeCloud(emptyList())
+    private val placesFlow = cloud.observePlaces().safeCloud(emptyList())
+    private val noticesFlow = cloud.observeNotices().safeCloud(emptyList())
+    private val emergencyFlow = cloud.observeEmergencyContacts().safeCloud(emptyList())
+    private val favoritesFlow = cloud.observePrivateFavorites().safeCloud(emptySet())
+    private val courierProfileFlow = cloud.observeCourierProfile().safeCloud(null)
+    private val courierRatesFlow = cloud.observeCourierRates().safeCloud(emptyList())
+    private val shopsFlow = cloud.observeShops().safeCloud(emptyList())
+    private val productsFlow = cloud.observeProducts().safeCloud(emptyList())
+    private val profilesFlow = cloud.observePublicProfiles().safeCloud(emptyList())
+    private val postsFlow = cloud.observeSocialPosts().safeCloud(emptyList())
+    private val chatThreadsFlow = cloud.observeMyChatThreads().safeCloud(emptyList())
+
+    private val courierBookingsFlow = isAdminMode.flatMapLatest { admin ->
+        cloud.observeCourierBookings(admin).safeCloud(emptyList())
+    }
+
+    private val ordersFlow = isAdminMode.flatMapLatest { admin ->
+        cloud.observeOrders(admin).safeCloud(emptyList())
+    }
+
+    private val activeCommentsFlow = _activeCommentPostId.flatMapLatest { postId ->
+        if (postId.isNullOrBlank()) flowOf(emptyList())
+        else cloud.observeComments(postId).safeCloud(emptyList())
+    }
+
+    private val activeChatMessagesFlow = _activeChatPeerUid.flatMapLatest { peerUid ->
+        if (peerUid.isNullOrBlank()) flowOf(emptyList())
+        else cloud.observeChatMessages(peerUid).safeCloud(emptyList())
+    }
+
     init {
-        viewModelScope.launch { repository.loadAll() }
+        viewModelScope.launch {
+            cloud.ensureMyProfileExists()
+        }
+    }
+
+    private fun requireAdmin(): Boolean {
+        if (!isAdminMode.value) {
+            _snackbarMessage.tryEmit("এই তথ্য পরিবর্তন করার অনুমতি শুধু অ্যাডমিনের আছে")
+            return false
+        }
+        return true
     }
 
     val emergencyState: StateFlow<EmergencyUiState> = combine(
-        repository.emergencyContacts,
-        repository.favoriteContactIds,
+        emergencyFlow,
+        favoritesFlow,
         _emergencyCategory,
         _emergencyQuery,
         _showFavoritesOnly,
-    ) { allContacts, favIds, category, query, favOnly ->
+    ) { rawContacts, favIds, category, query, favOnly ->
+        val allContacts = rawContacts.ifEmpty { DefaultVillageData.defaultEmergencyContacts }
         val trimmed = query.trim().lowercase()
         val counts = EmergencyCategory.entries.associateWith { cat ->
             if (cat == EmergencyCategory.ALL) allContacts.size
@@ -149,7 +240,7 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EmergencyUiState())
 
     val marketplaceState: StateFlow<MarketplaceUiState> = combine(
-        combine(repository.products, repository.shops, repository.orders) { p, s, o -> Triple(p, s, o) },
+        combine(productsFlow, shopsFlow, ordersFlow) { p, s, o -> Triple(p, s, o) },
         combine(_marketCategory, _shopCategory, _marketQuery, _hideSold) { mc, sc, q, hs ->
             listOf(mc, sc, q, hs)
         },
@@ -200,14 +291,14 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MarketplaceUiState())
 
     val villageInfoState: StateFlow<VillageInfoUiState> = combine(
-        combine(
-            repository.unionProfile,
-            repository.villageStats,
-            repository.villagePopulations,
-            repository.villagePlaces,
-            repository.villageNotices,
-        ) { profile, stats, pops, places, notices ->
-            UnionDataBundle(profile, stats, pops, places, notices)
+        combine(unionProfileFlow, villagesFlow, placesFlow, noticesFlow) { profile, pops, places, notices ->
+            UnionDataBundle(
+                profile ?: DefaultVillageData.defaultUnionProfile,
+                DefaultVillageData.defaultStats,
+                pops.ifEmpty { DefaultVillageData.defaultVillagePopulationList },
+                places.ifEmpty { DefaultVillageData.defaultVillagePlaces },
+                notices.ifEmpty { DefaultVillageData.defaultNotices },
+            )
         },
         combine(_villageCategory, _villageQuery, _villagePopQuery) { cat, q, pq ->
             Triple(cat, q, pq)
@@ -241,27 +332,57 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VillageInfoUiState())
 
     val courierState: StateFlow<CourierUiState> = combine(
-        repository.courierProfile,
-        repository.courierRates,
-        repository.courierBookings,
+        courierProfileFlow,
+        courierRatesFlow,
+        courierBookingsFlow,
     ) { profile, rates, bookings ->
-        CourierUiState(profile = profile, rates = rates, bookings = bookings)
+        CourierUiState(
+            profile = profile ?: DefaultVillageData.defaultCourierProfile,
+            rates = rates.ifEmpty { DefaultVillageData.defaultCourierRates },
+            bookings = bookings,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CourierUiState())
 
     val socialState: StateFlow<SocialUiState> = combine(
-        repository.socialProfiles,
-        repository.socialPosts,
-        repository.socialMessages,
-    ) { profiles, posts, messages ->
-        val safeProfiles = profiles.ifEmpty { DefaultVillageData.defaultSocialProfiles }
-        val active = safeProfiles.firstOrNull { it.isCurrentUser } ?: safeProfiles.first()
+        combine(profilesFlow, postsFlow, chatThreadsFlow) { profs, posts, threads -> Triple(profs, posts, threads) },
+        combine(_activeChatPeerUid, activeChatMessagesFlow, _activeCommentPostId, activeCommentsFlow) { peer, msgs, cid, comments ->
+            ChatAndCommentBundle(peer, msgs, cid, comments)
+        },
+    ) { (profs, posts, threads), cc ->
+        val fallbackName = Firebase.auth.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "ইউনিয়ন সদস্য"
+        val myProfile = profs.firstOrNull { it.id == currentUserId } ?: SocialProfile(
+            id = currentUserId,
+            name = fallbackName,
+            villageOrWard = "৭নং ঢলুয়া ইউনিয়ন",
+            bio = "",
+            isCurrentUser = true,
+        )
         SocialUiState(
-            profiles = safeProfiles,
-            currentProfile = active,
+            profiles = profs,
+            currentProfile = myProfile,
             posts = posts,
-            messages = messages,
+            chatThreads = threads,
+            activeChatPeerUid = cc.peerUid,
+            activeChatMessages = cc.messages,
+            activeComments = cc.comments,
+            activeCommentPostId = cc.commentPostId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SocialUiState())
+
+    // Admin Cloud Seed Action
+    fun seedDefaultsToCloud() {
+        if (!requireAdmin() || _isSeeding.value) return
+        viewModelScope.launch {
+            _isSeeding.value = true
+            val res = cloud.seedDefaultsToCloud()
+            _isSeeding.value = false
+            res.onSuccess {
+                _snackbarMessage.tryEmit("৭নং ঢলুয়া ইউনিয়নের সব ডিফল্ট তথ্য সফলভাবে ক্লাউডে আপলোড হয়েছে!")
+            }.onFailure {
+                _snackbarMessage.tryEmit("ক্লাউডে আপলোড ব্যর্থ হয়েছে: ${it.localizedMessage ?: "আবার চেষ্টা করুন"}")
+            }
+        }
+    }
 
     // Union Info Actions
     fun selectVillageCategory(category: VillageCategory) { _villageCategory.value = category }
@@ -269,69 +390,49 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     fun updateVillagePopQuery(query: String) { _villagePopQuery.value = query }
 
     fun saveUnionProfile(profile: UnionProfile) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.saveUnionProfile(profile)
-            _snackbarMessage.tryEmit("ইউনিয়নের মূল তথ্য আপডেট হয়েছে")
-        }
-    }
-
-    fun saveStat(existingId: String?, label: String, value: String, subLabel: String) {
-        viewModelScope.launch {
-            repository.upsertStat(
-                VillageStat(
-                    id = existingId ?: "st_${UUID.randomUUID()}",
-                    label = label.trim(),
-                    value = value.trim(),
-                    subLabel = subLabel.trim(),
-                )
-            )
-            _snackbarMessage.tryEmit(if (existingId == null) "নতুন তথ্য যোগ হয়েছে" else "তথ্য আপডেট হয়েছে")
-        }
-    }
-
-    fun deleteStat(id: String) {
-        viewModelScope.launch {
-            repository.deleteStat(id)
-            _snackbarMessage.tryEmit("তথ্যটি মুছে ফেলা হয়েছে")
+            cloud.saveUnionProfile(profile)
+                .onSuccess { _snackbarMessage.tryEmit("ইউনিয়নের মূল তথ্য সবার ফোনে আপডেট হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("আপডেট করা যায়নি") }
         }
     }
 
     fun saveVillagePopulation(existingId: String?, serial: Int, name: String, male: String, female: String, total: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertVillagePopulation(
+            val id = existingId ?: "v_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+            cloud.upsertVillage(
                 VillagePopulationEntry(
-                    id = existingId ?: "v_${UUID.randomUUID()}",
+                    id = id,
                     serial = serial,
                     name = name.trim(),
                     male = male.trim().ifEmpty { "0" },
                     female = female.trim().ifEmpty { "0" },
                     total = total.trim().ifEmpty { "0" },
                 )
-            )
-            _snackbarMessage.tryEmit(if (existingId == null) "নতুন গ্রাম যোগ হয়েছে" else "গ্রামের তথ্য আপডেট হয়েছে")
+            ).onSuccess {
+                _snackbarMessage.tryEmit(if (existingId == null) "নতুন গ্রাম যোগ হয়েছে" else "গ্রামের তথ্য আপডেট হয়েছে")
+            }.onFailure { _snackbarMessage.tryEmit("সেভ করা যায়নি") }
         }
     }
 
     fun deleteVillagePopulation(id: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.deleteVillagePopulation(id)
-            _snackbarMessage.tryEmit("গ্রামের তথ্য মুছে ফেলা হয়েছে")
+            cloud.deleteVillage(id)
+                .onSuccess { _snackbarMessage.tryEmit("গ্রামের তথ্য মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("মুছে ফেলা যায়নি") }
         }
     }
 
-    fun savePlace(
-        existingId: String?,
-        name: String,
-        category: VillageCategory,
-        description: String,
-        address: String,
-        hours: String,
-        phone: String,
-    ) {
+    fun savePlace(existingId: String?, name: String, category: VillageCategory, description: String, address: String, hours: String, phone: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertPlace(
+            val id = existingId ?: "vp_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+            cloud.upsertPlace(
                 VillagePlace(
-                    id = existingId ?: "vp_${UUID.randomUUID()}",
+                    id = id,
                     name = name.trim(),
                     category = category,
                     description = description.trim(),
@@ -340,38 +441,46 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
                     phoneNumber = phone.trim().takeIf { it.isNotBlank() },
                     isCustom = true,
                 )
-            )
-            _snackbarMessage.tryEmit(if (existingId == null) "নতুন প্রতিষ্ঠান যোগ হয়েছে" else "তথ্য আপডেট হয়েছে")
+            ).onSuccess {
+                _snackbarMessage.tryEmit(if (existingId == null) "নতুন প্রতিষ্ঠান যোগ হয়েছে" else "তথ্য আপডেট হয়েছে")
+            }.onFailure { _snackbarMessage.tryEmit("সেভ করা যায়নি") }
         }
     }
 
     fun deletePlace(id: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.deletePlace(id)
-            _snackbarMessage.tryEmit("প্রতিষ্ঠানটি মুছে ফেলা হয়েছে")
+            cloud.deletePlace(id)
+                .onSuccess { _snackbarMessage.tryEmit("প্রতিষ্ঠানটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("মুছে ফেলা যায়নি") }
         }
     }
 
     fun saveNotice(existingId: String?, title: String, body: String, tag: String, dateLabel: String, isUrgent: Boolean) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertNotice(
+            val id = existingId ?: "nt_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+            cloud.upsertNotice(
                 VillageNotice(
-                    id = existingId ?: "nt_${UUID.randomUUID()}",
+                    id = id,
                     title = title.trim(),
                     body = body.trim(),
                     dateLabel = dateLabel.trim().ifEmpty { "আজ" },
                     tag = tag.trim().ifEmpty { "নোটিশ" },
                     isUrgent = isUrgent,
                 )
-            )
-            _snackbarMessage.tryEmit(if (existingId == null) "নতুন নোটিশ প্রকাশ হয়েছে" else "নোটিশ আপডেট হয়েছে")
+            ).onSuccess {
+                _snackbarMessage.tryEmit(if (existingId == null) "নতুন নোটিশ সবার কাছে প্রকাশ হয়েছে" else "নোটিশ আপডেট হয়েছে")
+            }.onFailure { _snackbarMessage.tryEmit("নোটিশ প্রকাশ করা যায়নি") }
         }
     }
 
     fun deleteNotice(id: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.deleteNotice(id)
-            _snackbarMessage.tryEmit("নোটিশটি মুছে ফেলা হয়েছে")
+            cloud.deleteNotice(id)
+                .onSuccess { _snackbarMessage.tryEmit("নোটিশটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("মুছে ফেলা যায়নি") }
         }
     }
 
@@ -381,312 +490,225 @@ class AmarGramViewModel(application: Application) : AndroidViewModel(application
     fun toggleShowFavoritesOnly() { _showFavoritesOnly.value = !_showFavoritesOnly.value }
 
     fun toggleFavoriteContact(contactId: String) {
-        viewModelScope.launch { repository.toggleFavoriteContact(contactId) }
+        viewModelScope.launch {
+            val updated = emergencyState.value.favoriteIds.toMutableSet().apply {
+                if (!add(contactId)) remove(contactId)
+            }
+            cloud.saveFavorites(updated)
+        }
     }
 
-    fun saveEmergencyContact(
-        existingId: String?,
-        name: String,
-        role: String,
-        phone: String,
-        category: EmergencyCategory,
-        location: String,
-        availability: String,
-    ) {
+    fun saveEmergencyContact(existingId: String?, name: String, role: String, phone: String, category: EmergencyCategory, location: String, availability: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            val isNew = existingId == null
-            val existing = existingId?.let { id ->
-                repository.emergencyContacts.value.firstOrNull { it.id == id }
-            }
-            val contact = EmergencyContact(
-                id = existingId ?: "em_custom_${UUID.randomUUID()}",
-                name = name.trim(),
-                roleOrSubtitle = role.trim(),
-                phoneNumber = phone.trim(),
-                category = category,
-                location = location.trim().ifEmpty { "৭নং ঢলুয়া ইউনিয়ন" },
-                availability = availability.trim().ifEmpty { "২৪ ঘণ্টা" },
-                isNationalVerified = existing?.isNationalVerified ?: false,
-                isCustom = existing?.isCustom ?: isNew,
-                isExampleLocal = false,
-            )
-            repository.upsertEmergencyContact(contact)
-            _snackbarMessage.tryEmit(
-                if (isNew) "নতুন জরুরি নম্বর যোগ করা হয়েছে" else "নম্বরটি সফলভাবে আপডেট হয়েছে"
-            )
+            val id = existingId ?: "em_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+            cloud.upsertEmergencyContact(
+                EmergencyContact(
+                    id = id,
+                    name = name.trim(),
+                    roleOrSubtitle = role.trim(),
+                    phoneNumber = phone.trim(),
+                    category = category,
+                    location = location.trim().ifEmpty { "৭নং ঢলুয়া ইউনিয়ন" },
+                    availability = availability.trim().ifEmpty { "২৪ ঘণ্টা" },
+                    isNationalVerified = false,
+                    isCustom = existingId == null,
+                    isExampleLocal = false,
+                )
+            ).onSuccess {
+                _snackbarMessage.tryEmit(if (existingId == null) "নতুন জরুরি নম্বর সবার ফোনে যোগ হয়েছে" else "নম্বরটি আপডেট হয়েছে")
+            }.onFailure { _snackbarMessage.tryEmit("সেভ করা যায়নি") }
         }
     }
 
     fun deleteEmergencyContact(contactId: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.deleteEmergencyContact(contactId)
-            _snackbarMessage.tryEmit("যোগাযোগটি মুছে ফেলা হয়েছে")
+            cloud.deleteEmergencyContact(contactId)
+                .onSuccess { _snackbarMessage.tryEmit("যোগাযোগটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("মুছে ফেলা যায়নি") }
         }
     }
 
-    // Marketplace & Shops Actions
+    // Marketplace & Shops Actions (Any signed-in user can buy & sell)
     fun selectMarketCategory(category: ProductCategory) { _marketCategory.value = category }
     fun selectShopCategory(category: ShopCategory) { _shopCategory.value = category }
     fun updateMarketQuery(query: String) { _marketQuery.value = query }
     fun toggleHideSold() { _hideSold.value = !_hideSold.value }
 
-    fun saveShop(
-        existingId: String?,
-        name: String,
-        ownerName: String,
-        category: ShopCategory,
-        marketLocation: String,
-        phoneNumber: String,
-        description: String,
-        openHours: String,
-        pickedImageUri: Uri?,
-    ) {
+    fun saveShop(existingId: String?, name: String, ownerName: String, category: ShopCategory, marketLocation: String, phoneNumber: String, description: String, openHours: String, pickedImageUri: Uri?) {
         viewModelScope.launch {
-            repository.upsertShop(
-                existingId, name, ownerName, category, marketLocation, phoneNumber, description, openHours, pickedImageUri
-            )
-            _snackbarMessage.tryEmit(if (existingId == null) "আপনার নতুন অনলাইন স্টল খোলা হয়েছে!" else "দোকানের তথ্য আপডেট হয়েছে")
+            cloud.upsertShop(existingId, name, ownerName, category, marketLocation, phoneNumber, description, openHours, pickedImageUri)
+                .onSuccess { _snackbarMessage.tryEmit(if (existingId == null) "আপনার অনলাইন স্টল সবার জন্য চালু হয়েছে!" else "দোকানের তথ্য আপডেট হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("দোকান সেভ করা যায়নি") }
         }
     }
 
     fun deleteShop(shopId: String) {
         viewModelScope.launch {
-            repository.deleteShop(shopId)
-            _snackbarMessage.tryEmit("দোকানটি মুছে ফেলা হয়েছে")
+            cloud.deleteShop(shopId)
+                .onSuccess { _snackbarMessage.tryEmit("দোকানটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("এই দোকান মোছার অনুমতি নেই") }
         }
     }
 
-    fun postProduct(
-        title: String,
-        description: String,
-        priceTaka: Int,
-        unit: String,
-        category: ProductCategory,
-        sellerName: String,
-        sellerPhone: String,
-        sellerLocation: String,
-        shopId: String?,
-        shopName: String?,
-        pickedImageUri: Uri?,
-    ) {
+    fun postProduct(title: String, description: String, priceTaka: Int, unit: String, category: ProductCategory, sellerName: String, sellerPhone: String, sellerLocation: String, shopId: String?, shopName: String?, pickedImageUri: Uri?) {
         viewModelScope.launch {
-            repository.addProduct(
-                title = title,
-                description = description,
-                priceTaka = priceTaka,
-                unit = unit,
-                category = category,
-                sellerName = sellerName,
-                sellerPhone = sellerPhone,
-                sellerLocation = sellerLocation,
-                shopId = shopId,
-                shopName = shopName,
-                pickedImageUri = pickedImageUri,
-            )
-            _marketCategory.value = ProductCategory.ALL
-            _snackbarMessage.tryEmit(
-                if (shopName != null) "“$shopName” দোকানে পণ্যটি যোগ হয়েছে" else "আপনার পণ্য মার্কেটপ্লেসে পোস্ট হয়েছে"
-            )
+            cloud.addProduct(title, description, priceTaka, unit, category, sellerName, sellerPhone, sellerLocation, shopId, shopName, pickedImageUri)
+                .onSuccess {
+                    _marketCategory.value = ProductCategory.ALL
+                    _snackbarMessage.tryEmit("আপনার পণ্য অনলাইন মার্কেটপ্লেসে পোস্ট হয়েছে!")
+                }
+                .onFailure { _snackbarMessage.tryEmit("পণ্য পোস্ট করা যায়নি") }
         }
     }
 
     fun toggleProductSold(productId: String) {
         viewModelScope.launch {
-            repository.toggleProductSold(productId)
-            _snackbarMessage.tryEmit("পণ্যের অবস্থা আপডেট হয়েছে")
+            val current = marketplaceState.value.allListings.firstOrNull { it.id == productId }?.isSold ?: false
+            cloud.toggleProductSold(productId, current)
+                .onSuccess { _snackbarMessage.tryEmit("পণ্যের অবস্থা আপডেট হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("শুধু নিজের পণ্য পরিবর্তন করা যাবে") }
         }
     }
 
     fun deleteProduct(productId: String) {
         viewModelScope.launch {
-            repository.deleteProduct(productId)
-            _snackbarMessage.tryEmit("পণ্যটি মুছে ফেলা হয়েছে")
+            cloud.deleteProduct(productId)
+                .onSuccess { _snackbarMessage.tryEmit("পণ্যটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("এই পণ্য মোছার অনুমতি নেই") }
         }
     }
 
-    fun placeOrder(
-        product: ProductListing,
-        quantity: Int,
-        useFastCourier: Boolean,
-        buyerName: String,
-        buyerPhone: String,
-        deliveryAddress: String,
-        note: String,
-    ) {
+    fun placeOrder(product: ProductListing, quantity: Int, useFastCourier: Boolean, buyerName: String, buyerPhone: String, deliveryAddress: String, note: String) {
         viewModelScope.launch {
-            val fee = if (useFastCourier) repository.courierProfile.value.insideUnionFee else 0
-            repository.placeOrder(
-                product = product,
-                quantity = quantity,
-                useFastCourier = useFastCourier,
-                deliveryFeeTaka = fee,
-                buyerName = buyerName,
-                buyerPhone = buyerPhone,
-                deliveryAddress = deliveryAddress,
-                note = note,
-            )
-            _snackbarMessage.tryEmit(
-                if (useFastCourier) {
-                    "অর্ডার সম্পন্ন! ফাস্ট মার্কেট কুরিয়ার বুকিং তৈরি হয়েছে"
-                } else {
-                    "অর্ডার সম্পন্ন! বিক্রেতার সাথে সরাসরি যোগাযোগ করুন"
+            val fee = if (useFastCourier) courierState.value.profile.insideUnionFee else 0
+            cloud.placeOrder(product, quantity, useFastCourier, fee, buyerName, buyerPhone, deliveryAddress, note)
+                .onSuccess {
+                    _snackbarMessage.tryEmit(
+                        if (useFastCourier) "অর্ডার সম্পন্ন! ফাস্ট মার্কেট কুরিয়ার বুকিং তৈরি হয়েছে"
+                        else "অর্ডার সম্পন্ন! বিক্রেতার সাথে যোগাযোগ করুন"
+                    )
                 }
-            )
+                .onFailure { _snackbarMessage.tryEmit("অর্ডার করা যায়নি, আবার চেষ্টা করুন") }
         }
     }
 
     fun deleteOrder(orderId: String) {
         viewModelScope.launch {
-            repository.deleteOrder(orderId)
-            _snackbarMessage.tryEmit("অর্ডারটি মুছে ফেলা হয়েছে")
+            cloud.deleteOrder(orderId)
+                .onSuccess { _snackbarMessage.tryEmit("অর্ডারটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("অর্ডার মোছা যায়নি") }
         }
     }
 
     // Courier Actions
     fun saveCourierProfile(profile: CourierProfile) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.saveCourierProfile(profile.copy(isConfiguredByUser = true))
-            _snackbarMessage.tryEmit("ফাস্ট মার্কেট কুরিয়ার তথ্য সেভ হয়েছে")
+            cloud.saveCourierProfile(profile.copy(isConfiguredByUser = true))
+                .onSuccess { _snackbarMessage.tryEmit("ফাস্ট মার্কেট কুরিয়ার তথ্য আপডেট হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("আপডেট করা যায়নি") }
         }
     }
 
     fun saveCourierRate(existingId: String?, routeName: String, deliveryTime: String, feeTaka: Int, weightNote: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.upsertCourierRate(
-                CourierRate(
-                    id = existingId ?: "cr_${UUID.randomUUID()}",
-                    routeName = routeName.trim(),
-                    deliveryTime = deliveryTime.trim(),
-                    feeTaka = feeTaka,
-                    weightNote = weightNote.trim(),
-                )
-            )
-            _snackbarMessage.tryEmit(if (existingId == null) "নতুন কুরিয়ার রেট যোগ হয়েছে" else "রেট আপডেট হয়েছে")
+            val id = existingId ?: "cr_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+            cloud.upsertCourierRate(CourierRate(id, routeName.trim(), deliveryTime.trim(), feeTaka, weightNote.trim()))
+                .onSuccess { _snackbarMessage.tryEmit(if (existingId == null) "নতুন কুরিয়ার রেট যোগ হয়েছে" else "রেট আপডেট হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("সেভ করা যায়নি") }
         }
     }
 
     fun deleteCourierRate(rateId: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.deleteCourierRate(rateId)
-            _snackbarMessage.tryEmit("রেটটি মুছে ফেলা হয়েছে")
+            cloud.deleteCourierRate(rateId)
+                .onSuccess { _snackbarMessage.tryEmit("রেটটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("মুছে ফেলা যায়নি") }
         }
     }
 
-    fun bookCourierParcel(
-        senderName: String,
-        senderPhone: String,
-        senderAddress: String,
-        receiverName: String,
-        receiverPhone: String,
-        receiverAddress: String,
-        parcelDetails: String,
-        weightText: String,
-        codAmountTaka: Int,
-        deliveryFeeTaka: Int,
-        note: String,
-    ) {
+    fun bookCourierParcel(senderName: String, senderPhone: String, senderAddress: String, receiverName: String, receiverPhone: String, receiverAddress: String, parcelDetails: String, weightText: String, codAmountTaka: Int, deliveryFeeTaka: Int, note: String) {
         viewModelScope.launch {
-            val booking = repository.addCourierBooking(
-                senderName, senderPhone, senderAddress,
-                receiverName, receiverPhone, receiverAddress,
-                parcelDetails, weightText, codAmountTaka, deliveryFeeTaka, note
-            )
-            _snackbarMessage.tryEmit("পার্সেল বুক হয়েছে! ট্র্যাকিং: ${booking.trackingCode}")
+            cloud.addCourierBooking(senderName, senderPhone, senderAddress, receiverName, receiverPhone, receiverAddress, parcelDetails, weightText, codAmountTaka, deliveryFeeTaka, note)
+                .onSuccess { tracking -> _snackbarMessage.tryEmit("পার্সেল বুক হয়েছে! ট্র্যাকিং: $tracking") }
+                .onFailure { _snackbarMessage.tryEmit("পার্সেল বুক করা যায়নি") }
         }
     }
 
     fun advanceBookingStatus(bookingId: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.advanceBookingStatus(bookingId)
-            _snackbarMessage.tryEmit("পার্সেলের অবস্থা আপডেট হয়েছে")
+            val current = courierState.value.bookings.firstOrNull { it.id == bookingId }?.status ?: return@launch
+            val entries = CourierBookingStatus.entries
+            val next = entries[(entries.indexOf(current) + 1) % entries.size]
+            cloud.updateBookingStatus(bookingId, next)
+                .onSuccess { _snackbarMessage.tryEmit("পার্সেলের অবস্থা: ${next.labelBn}") }
+                .onFailure { _snackbarMessage.tryEmit("আপডেট করা যায়নি") }
         }
     }
 
     fun deleteCourierBooking(bookingId: String) {
+        if (!requireAdmin()) return
         viewModelScope.launch {
-            repository.deleteCourierBooking(bookingId)
-            _snackbarMessage.tryEmit("বুকিংটি মুছে ফেলা হয়েছে")
+            cloud.deleteCourierBooking(bookingId)
+                .onSuccess { _snackbarMessage.tryEmit("বুকিংটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("মুছে ফেলা যায়নি") }
         }
     }
 
-    // Social Community Actions (On-Device)
-    fun saveSocialProfile(
-        existingId: String?,
-        name: String,
-        villageOrWard: String,
-        bio: String,
-        phoneNumber: String,
-        avatarUri: Uri?,
-        coverUri: Uri?,
-        setAsCurrent: Boolean,
-    ) {
+    // Social Community & Real-Time Chat Actions
+    fun saveSocialProfile(existingId: String?, name: String, villageOrWard: String, bio: String, phoneNumber: String, avatarUri: Uri?, coverUri: Uri?, setAsCurrent: Boolean) {
         viewModelScope.launch {
-            repository.upsertSocialProfile(
-                existingId = existingId,
-                name = name,
-                villageOrWard = villageOrWard,
-                bio = bio,
-                phoneNumber = phoneNumber,
-                avatarUri = avatarUri,
-                coverUri = coverUri,
-                setAsCurrent = setAsCurrent,
-            )
-            _snackbarMessage.tryEmit(
-                if (existingId == null) "নতুন প্রোফাইল তৈরি হয়েছে!" else "প্রোফাইল আপডেট হয়েছে!"
-            )
-        }
-    }
-
-    fun switchSocialProfile(profileId: String) {
-        viewModelScope.launch {
-            repository.switchCurrentSocialProfile(profileId)
-            _snackbarMessage.tryEmit("সক্রিয় প্রোফাইল পরিবর্তন হয়েছে")
-        }
-    }
-
-    fun deleteSocialProfile(profileId: String) {
-        viewModelScope.launch {
-            repository.deleteSocialProfile(profileId)
-            _snackbarMessage.tryEmit("প্রোফাইলটি মুছে ফেলা হয়েছে")
+            cloud.saveMyProfile(name, villageOrWard, bio, phoneNumber, avatarUri, coverUri)
+                .onSuccess { _snackbarMessage.tryEmit("আপনার প্রোফাইল অনলাইনে সেভ হয়েছে!") }
+                .onFailure { _snackbarMessage.tryEmit("প্রোফাইল সেভ করা যায়নি") }
         }
     }
 
     fun addSocialPost(text: String, feeling: PostFeeling, imageUri: Uri?) {
         viewModelScope.launch {
             val author = socialState.value.currentProfile
-            repository.addSocialPost(author, text, feeling, imageUri)
-            _snackbarMessage.tryEmit("আপনার পোস্ট প্রকাশ হয়েছে!")
+            cloud.addSocialPost(author, text, feeling, imageUri)
+                .onSuccess { _snackbarMessage.tryEmit("আপনার পোস্ট সবার জন্য প্রকাশ হয়েছে!") }
+                .onFailure { _snackbarMessage.tryEmit("পোস্ট প্রকাশ করা যায়নি") }
         }
     }
 
     fun toggleLikeSocialPost(postId: String) {
-        viewModelScope.launch { repository.toggleLikeSocialPost(postId) }
+        viewModelScope.launch { cloud.toggleLikePost(postId) }
+    }
+
+    fun openPostComments(postId: String?) {
+        _activeCommentPostId.value = postId
     }
 
     fun addCommentToSocialPost(postId: String, text: String) {
         viewModelScope.launch {
-            val author = socialState.value.currentProfile
-            repository.addCommentToSocialPost(postId, author, text)
+            val name = socialState.value.currentProfile.name
+            cloud.addComment(postId, name, text)
         }
     }
 
     fun deleteSocialPost(postId: String) {
         viewModelScope.launch {
-            repository.deleteSocialPost(postId)
-            _snackbarMessage.tryEmit("পোস্টটি মুছে ফেলা হয়েছে")
+            cloud.deleteSocialPost(postId)
+                .onSuccess { _snackbarMessage.tryEmit("পোস্টটি মুছে ফেলা হয়েছে") }
+                .onFailure { _snackbarMessage.tryEmit("এই পোস্ট মোছার অনুমতি নেই") }
         }
     }
 
-    fun sendSocialMessage(peerId: String, text: String, imageUri: Uri?) {
-        viewModelScope.launch {
-            val senderId = socialState.value.currentProfile.id
-            repository.sendSocialMessage(peerId, senderId, text, imageUri)
-        }
+    fun openChatWith(peerUid: String?) {
+        _activeChatPeerUid.value = peerUid
     }
 
-    fun deleteSocialMessage(messageId: String) {
+    fun sendChatMessage(peerUid: String, peerName: String, text: String) {
         viewModelScope.launch {
-            repository.deleteSocialMessage(messageId)
+            val myName = socialState.value.currentProfile.name
+            cloud.sendChatMessage(peerUid, peerName, myName, text)
         }
     }
 
@@ -699,4 +721,11 @@ private data class UnionDataBundle(
     val pops: List<VillagePopulationEntry>,
     val places: List<VillagePlace>,
     val notices: List<VillageNotice>,
+)
+
+private data class ChatAndCommentBundle(
+    val peerUid: String?,
+    val messages: List<SocialMessage>,
+    val commentPostId: String?,
+    val comments: List<SocialComment>,
 )
